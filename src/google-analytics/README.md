@@ -60,7 +60,8 @@ stopCapture();
 Capture listens for `error` and `unhandledrejection`, ignoring resource errors
 without an error or message and preserving normal browser reporting. Repeated
 calls reuse the active registration and cleanup function. Cleanup is idempotent;
-manual reporting continues, and capture may be enabled again.
+manual reporting continues, and capture may be enabled again. Runtimes without
+global event listener APIs receive a no-op cleanup function.
 
 Both paths normalize arbitrary caught values safely. Reports use `description`,
 optional `stack`, `fatal: false`, and `error_kind` (`caught_error`, `uncaught_error`,

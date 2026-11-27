@@ -76,6 +76,19 @@ test('capture ignores errors without a reason or message', async () => {
   expect(requests).toEqual([]);
 });
 
+test.each(['addEventListener', 'removeEventListener'])(
+  'capture skips runtimes without %s',
+  async (method) => {
+    vi.stubGlobal(method, undefined);
+    const analytics = client();
+
+    analytics.captureExceptions()();
+    emit('error', { message: 'foo' });
+    expect(await analytics.sendException('bar')).toBe(true);
+    expect(requests.map((_, i) => payload(i).description)).toEqual(['bar']);
+  },
+);
+
 test('capture cleanup is idempotent and does not disable manual reporting', async () => {
   const analytics = client();
   const stop = analytics.captureExceptions();

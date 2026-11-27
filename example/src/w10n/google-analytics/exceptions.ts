@@ -59,6 +59,12 @@ class ExceptionReporter<Context> {
    */
   captureExceptions = () => {
     if (this.stopCapture) return this.stopCapture;
+    if (
+      typeof globalThis.addEventListener !== 'function' ||
+      typeof globalThis.removeEventListener !== 'function'
+    ) {
+      return ignoreResult;
+    }
     globalThis.addEventListener('error', this.onError);
     globalThis.addEventListener('unhandledrejection', this.onRejection);
     let active = true;
@@ -203,6 +209,6 @@ function stringifyReason(reason: unknown) {
 }
 
 /**
- * Contains rejected results from incorrectly asynchronous preprocessing callbacks.
+ * Provides a no-op cleanup or rejection handler.
  */
 function ignoreResult() {}
