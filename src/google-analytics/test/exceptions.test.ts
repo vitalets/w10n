@@ -1,7 +1,8 @@
 /**
  * Verifies exception normalization and preprocessing.
  */
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
+import { createExceptionReporter } from '../index';
 import { client, payload, failures, fetchMock } from './helpers';
 
 test('preprocesses messages before truncation and deduplication', async () => {
@@ -9,14 +10,15 @@ test('preprocesses messages before truncation and deduplication', async () => {
     preprocessExceptionMessage: (message) => message.replace(/\d{6,}/g, 'XXXXXXXXX'),
   });
   const first = new Error('No tab with id: 882489154.');
-  first.stack = `${first.name}: ${first.message}\n    at sameLocation`;
+  first.stack = `${first.name}: ${first.message}\n    at run (chrome-extension://example-id/background.js:1:2)`;
   const second = new Error('No tab with id: 882489155.');
-  second.stack = `${second.name}: ${second.message}\n    at sameLocation`;
+  second.stack = `${second.name}: ${second.message}\n    at run (chrome-extension://example-id/background.js:1:2)`;
   expect(await analytics.sendException(first)).toBe(true);
   expect(await analytics.sendException(second)).toBe(false);
   expect(payload()).toMatchObject({
     description: 'Error: No tab with id: XXXXXXXXX.',
-    stack: '    at sameLocation',
+    stack: 'background.js:1:2',
+    extension_version: '1.2.3',
     fatal: false,
     error_kind: 'caught_error',
   });
@@ -24,10 +26,50 @@ test('preprocesses messages before truncation and deduplication', async () => {
 
 test('limits descriptions and stacks after preprocessing', async () => {
   const reason = new Error('a'.repeat(150));
-  reason.stack = `Error: ${reason.message}\n${'b'.repeat(150)}`;
+  reason.stack = `Error: ${reason.message}\n${'    at chrome-extension://example-id/assets/background.js:12:34\n'.repeat(6)}`;
   await client({ preprocessExceptionMessage: (message) => message + 'c' }).sendException(reason);
   expect(payload().description).toBe(`Error: ${'a'.repeat(150)}c`.slice(0, 100));
-  expect(payload().stack).toBe('b'.repeat(100));
+  expect(payload().stack).toBe(
+    'assets/background.js:12:34\nassets/background.js:12:34\nassets/background.js:12:34\nassets/background.j',
+  );
+});
+
+test('reports only script locations from this extension', async () => {
+  const reason = new Error('Example\n    at chrome-extension://example-id/message.js:1:2');
+  reason.stack = [
+    `Error: ${reason.message}`,
+    '    at run (https://example.com/page.js:2:3)',
+    '    at chrome-extension://other-id/content.js:3:4',
+    '    at chrome-extension://example-id/options.js?foo=bar:4:5',
+    '    at async open (chrome-extension://example-id/assets/options.js:5:6)',
+    '    at chrome-extension://example-id/worker.js:7:8',
+    '    at Array.map (<anonymous>)',
+  ].join('\n');
+
+  expect(await client().sendException(reason)).toBe(true);
+  expect(payload().stack).toBe('assets/options.js:5:6\nworker.js:7:8');
+});
+
+test('omits stacks without extension frames', async () => {
+  const reason = new Error('Example');
+  reason.stack = 'Error: Example\n    at https://example.com/page.js:1:2';
+
+  expect(await client().sendException(reason)).toBe(true);
+  expect(payload()).not.toHaveProperty('stack');
+});
+
+test('reports the same description from different extension locations', async () => {
+  const analytics = client();
+  const first = new Error('Example');
+  first.stack = 'Error: Example\n    at chrome-extension://example-id/worker.js:1:2';
+  const second = new Error('Example');
+  second.stack = 'Error: Example\n    at chrome-extension://example-id/worker.js:3:4';
+
+  expect(await analytics.sendException(first)).toBe(true);
+  expect(await analytics.sendException(second)).toBe(true);
+  expect(await analytics.sendException(first)).toBe(false);
+  expect(payload(0).stack).toBe('worker.js:1:2');
+  expect(payload(1).stack).toBe('worker.js:3:4');
 });
 
 test.each([undefined, null, 'example', { value: 1 }, 42])(
@@ -95,4 +137,16 @@ test('fallback reporting survives error callback rejection', async () => {
   });
   expect(await analytics.sendException('original')).toBe(true);
   expect(payload().description).toBe('original');
+});
+
+test('forwards explicit exception context to a custom transport', async () => {
+  const send = vi.fn(async () => true);
+  const analytics = createExceptionReporter<{ count: number }>({ enabled: true, send });
+
+  expect(await analytics.reportException('unhandled_rejection', 'foo', { count: 2 })).toBe(true);
+  expect(send).toHaveBeenCalledWith(
+    'exception',
+    { description: 'foo', error_kind: 'unhandled_rejection', fatal: false },
+    { count: 2 },
+  );
 });

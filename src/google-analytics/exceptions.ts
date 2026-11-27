@@ -1,5 +1,5 @@
 /**
- * Normalizes, preprocesses, and limits manual and automatically captured exceptions.
+ * Normalizes exception descriptions and reports stack locations from the current extension.
  */
 export type ExceptionEvent = {
   name: 'exception';
@@ -10,35 +10,48 @@ export type ExceptionEvent = {
     fatal: false;
   };
 };
-type ReporterOptions = {
-  enabled: boolean;
-  send: (name: string, params: ExceptionEvent['params']) => Promise<boolean>;
+type ExceptionKind = ExceptionEvent['params']['error_kind'];
+
+type PreprocessingOptions = {
   preprocess?: (message: string) => string;
-  onPreprocessingFailure: () => void;
+  onPreprocessingFailure?: () => void;
+};
+
+type ReporterOptions<Context> = PreprocessingOptions & {
+  enabled: boolean;
+  send: (
+    name: 'exception',
+    params: ExceptionEvent['params'],
+    context?: Context,
+  ) => Promise<boolean>;
 };
 
 /**
  * Creates one exception reporter whose limits persist across capture registrations.
  */
-export function createExceptionReporter(options: ReporterOptions) {
+export function createExceptionReporter<Context = undefined>(options: ReporterOptions<Context>) {
   const reporter = new ExceptionReporter(options);
-  return { sendException: reporter.sendException, captureExceptions: reporter.captureExceptions };
+  return {
+    sendException: reporter.sendException,
+    captureExceptions: reporter.captureExceptions,
+    reportException: reporter.reportException,
+  };
 }
 
 /**
  * Retains exception limits and listener ownership for one analytics client.
  */
-class ExceptionReporter {
+class ExceptionReporter<Context> {
   private reported = new Set<string>();
   private stopCapture: (() => void) | undefined;
 
-  constructor(private options: ReporterOptions) {}
+  constructor(private options: ReporterOptions<Context>) {}
 
   /**
    * Reports a manually caught value using the client's shared exception limits.
    */
   sendException = (reason: unknown) => {
-    return this.report('caught_error', reason);
+    return this.reportException('caught_error', reason);
   };
 
   /**
@@ -65,7 +78,7 @@ class ExceptionReporter {
   /**
    * Normalizes and records a unique exception before dispatching it.
    */
-  private async report(kind: ExceptionEvent['params']['error_kind'], reason: unknown) {
+  reportException = async (kind: ExceptionKind, reason: unknown, context?: Context) => {
     if (!this.options.enabled) return false;
     try {
       let description = getDescription(reason);
@@ -73,16 +86,17 @@ class ExceptionReporter {
       description = preprocessDescription(description, this.options).slice(0, 100);
       const key = JSON.stringify([kind, description, stack]);
       if (!this.reserveReport(key)) return false;
-      return await this.options.send('exception', {
+      const params: ExceptionEvent['params'] = {
         description,
         ...(stack ? { stack } : {}),
         error_kind: kind,
         fatal: false,
-      });
+      };
+      return await this.options.send('exception', params, context);
     } catch {
       return false;
     }
-  }
+  };
 
   /**
    * Reserves a unique exception within the client's lifetime report limit.
@@ -98,21 +112,21 @@ class ExceptionReporter {
    */
   private onError = (event: ErrorEvent) => {
     if (event.error == null && !event.message) return;
-    void this.report('uncaught_error', event.error ?? event.message);
+    void this.reportException('uncaught_error', event.error ?? event.message);
   };
 
   /**
    * Reports unhandled rejections without marking them as handled in the browser.
    */
   private onRejection = (event: PromiseRejectionEvent) => {
-    void this.report('unhandled_rejection', event.reason);
+    void this.reportException('unhandled_rejection', event.reason);
   };
 }
 
 /**
  * Applies optional message preprocessing while preserving the original on failure.
  */
-function preprocessDescription(description: string, options: ReporterOptions) {
+function preprocessDescription(description: string, options: PreprocessingOptions) {
   if (!options.preprocess) return description;
   try {
     const replacement = options.preprocess(description);
@@ -121,31 +135,47 @@ function preprocessDescription(description: string, options: ReporterOptions) {
     void Promise.resolve(replacement).catch(ignoreResult);
     throw new Error('Invalid preprocessing result');
   } catch {
-    options.onPreprocessingFailure();
+    options.onPreprocessingFailure?.();
     return description;
   }
 }
 
 /**
- * Extracts stack frames without repeating the original exception description.
+ * Extracts stack locations without repeating the original exception description.
  */
 function getStack(reason: unknown, description: string) {
   try {
     const stack = reason instanceof Error ? reason.stack : undefined;
     if (typeof stack !== 'string') return;
-    return normalizeStack(stack, description);
+    const header = `${description}\n`;
+    const frames = stack.startsWith(header) ? stack.slice(header.length) : stack;
+    return normalizeStack(frames, chrome.runtime.getURL('/'));
   } catch {
     return undefined;
   }
 }
 
 /**
- * Removes the description header and limits stack frames to the event budget.
+ * Keeps only extension-relative stack locations within the event budget.
  */
-function normalizeStack(stack: string, description: string) {
-  const lines = stack.split('\n');
-  if (lines[0] === description) lines.shift();
-  return lines.join('\n').slice(0, 100) || undefined;
+function normalizeStack(stack: string, extensionRoot: string) {
+  const locations = stack.split('\n').flatMap((frame) => {
+    const location = getExtensionFrameLocation(frame, extensionRoot);
+    return location ? [location] : [];
+  });
+  return locations.join('\n').slice(0, 100) || undefined;
+}
+
+/**
+ * Reads the script location from a named or anonymous Chromium frame.
+ */
+function getExtensionFrameLocation(frame: string, extensionRoot: string) {
+  const match = /^\s*at (?:async )?(?:[^()]+ \(([^()\s]+)\)|([^()\s]+))$/.exec(frame);
+  const location = match?.[1] ?? match?.[2];
+  if (!location?.startsWith(extensionRoot)) return;
+
+  const relativeLocation = location.slice(extensionRoot.length);
+  if (/^[^?#:]+:\d+:\d+$/.test(relativeLocation)) return relativeLocation;
 }
 
 /**

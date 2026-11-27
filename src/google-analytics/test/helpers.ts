@@ -84,7 +84,10 @@ export function stubTimeZone(timeZone: string | Error) {
  */
 function installBrowser() {
   vi.stubGlobal('chrome', {
-    runtime: { getManifest: () => ({ version: '1.2.3' }) },
+    runtime: {
+      getManifest: () => ({ version: '1.2.3' }),
+      getURL: (path: string) => `chrome-extension://example-id/${path.replace(/^\//, '')}`,
+    },
     storage: { session: { get: getStorage, set: setStorage } },
   });
   vi.stubGlobal('document', undefined);

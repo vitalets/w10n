@@ -65,12 +65,23 @@ manual reporting continues, and capture may be enabled again.
 Both paths normalize arbitrary caught values safely. Reports use `description`,
 optional `stack`, `fatal: false`, and `error_kind` (`caught_error`, `uncaught_error`,
 or `unhandled_rejection`). Descriptions and stacks are limited to 100 characters.
-A redundant first stack line is removed before message preprocessing.
+For Chromium error stacks, `stack` contains script paths and line and column
+numbers from the current extension, one location per line. Paths are relative
+to the extension root. The field is omitted when there are no matching frames.
 
 Each client reports at most ten unique exceptions in its lifetime. Deduplication
 uses error kind, final description, and final stack. Reports are recorded before
 dispatch, so failures count toward the cap. Cleanup and capture restart do not
 reset the cap or deduplication state.
+
+## Use a custom transport
+
+`createExceptionReporter({ enabled, send })` shares the same exception capture,
+normalization, and limits with an existing analytics transport. It exposes
+`sendException(reason)`, `captureExceptions()`, and
+`reportException(kind, reason, context?)`. The reporter passes the context as
+the third argument to `send(name, params, context)`, leaving the transport in
+control of how it is used.
 
 ## Preprocess exception messages
 
@@ -87,9 +98,8 @@ const analytics = createGoogleAnalytics<ExtensionEvent>({
 
 This transforms `Error: No tab with id: 882489154.` into
 `Error: No tab with id: XXXXXXXXX.`. It runs for both reporting paths on the full
-normalized description, before truncation and deduplication. Stack frames and
-application parameters are not transformed; different stacks or error kinds still
-produce distinct reports.
+normalized description, before truncation and deduplication. Distinct final stack locations or error
+kinds still produce distinct reports.
 
 If preprocessing throws or returns a non-string, `onError` receives a
 `preprocessing` failure and reporting continues with the original normalized

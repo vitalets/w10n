@@ -9,7 +9,7 @@ import { transmit } from './transport';
  * Receives GA4 Measurement Protocol events.
  */
 const GA_ENDPOINT = 'https://www.google-analytics.com/mp/collect';
-export type { ExceptionEvent } from './exceptions';
+export { createExceptionReporter, type ExceptionEvent } from './exceptions';
 
 type AnalyticsParameter = string | number | boolean | undefined;
 type AnalyticsEvent = { name: string; params?: Record<string, AnalyticsParameter> };
@@ -59,13 +59,13 @@ export function createGoogleAnalytics<Event extends AnalyticsEvent = never>(
 ) {
   const config = { ...options };
   const client = new AnalyticsClient(config);
-  const exceptions = createExceptionReporter({
+  const { sendException, captureExceptions } = createExceptionReporter({
     enabled: config.enabled !== false,
     send: (name, params) => client.send(name, params),
     preprocess: config.preprocessExceptionMessage,
     onPreprocessingFailure: () => client.notify({ category: 'preprocessing', attempts: 0 }),
   });
-  return { sendEvent, ...exceptions };
+  return { sendEvent, sendException, captureExceptions };
 
   /**
    * Sends an application event with correlated name and parameter types.
