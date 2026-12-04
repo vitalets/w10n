@@ -1,25 +1,22 @@
 # w10n
 
-`w10n` is a numeronym for “webextension” and a collection of reusable
-WebExtension TypeScript source modules.
+> `w10n` is a numeronym for “webextension”
 
-Modules are copied into consumer repositories rather than consumed primarily as
-runtime npm dependencies. The installed source is intended to be inspected,
-modified, and maintained locally, including by AI agents.
+A collection of reusable WebExtension TypeScript source modules.
+
+Modules are copied into consumer repositories. The installed source is intended to be inspected,
+modified, and maintained locally by AI agents.
 
 ## Modules
 
-Open a module’s README for a prompt you can give your coding agent to incorporate
-the module into your project.
-
-- [Storage](src/storage/README.md)
+- [Storage](src/storage/README.md) — typed storage items with serialized updates.
 - [Logger](src/logger/README.md) — always-on errors and configurable console logging.
-- [Errors](src/errors/README.md)
-- [Google Analytics](src/google-analytics/README.md)
-- [Context Menu](src/context-menu/README.md)
-- [Debug Context Menu](src/debug-context-menu/README.md)
-- [Migration](src/migration/README.md)
-- [Alarms](src/alarms/README.md)
+- [Errors](src/errors/README.md) — preserve call sites when async operations fail.
+- [Google Analytics](src/google-analytics/README.md) — type-safe GA4 event tracking.
+- [Context Menu](src/context-menu/README.md) — create or update context-menu items across restarts.
+- [Debug Context Menu](src/debug-context-menu/README.md) — run debug commands from the extension toolbar.
+- [Migration](src/migration/README.md) — run upgrade steps in order, even across skipped releases.
+- [Alarms](src/alarms/README.md) — register alarms without resetting existing schedules.
 
 ## Example extension
 
@@ -35,14 +32,6 @@ and CRXJS. See its README for setup and usage.
 - Use development-only dependencies in this repository when useful.
 - Do not add abstraction or tooling before there is a concrete need for it.
 
-## Development
+## License
 
-```sh
-npm install
-npm test
-npm run tsc
-npm run lint
-```
-
-ESLint uses the recommended JavaScript and TypeScript rules and respects the root
-and example `.gitignore` files. Run `npm run lint -- --fix` to apply available fixes.
+[MIT License](LICENSE)
