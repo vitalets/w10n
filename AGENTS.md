@@ -69,6 +69,8 @@ change.
 - Use canonical terms from `CONTEXT.md` in public APIs, documentation, and tests.
 - Update the module description and `README.md` when its public API or usage
   changes.
+- Add explicit line breaks to installation prompts in module READMEs so they
+  can be read on GitHub without horizontal scrolling.
 - Write `Key behavior` as the minimum set of primary consumer benefits—usually
   one. Put requirements, compatibility, implementation details, and edge cases
   in dedicated sections.
