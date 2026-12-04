@@ -2,6 +2,10 @@
   "name": "w10n",
   "description": "Source-first TypeScript modules for WebExtension development.",
   "version": "0.0.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/vitalets/w10n.git"
+  },
   "type": "module",
   "scripts": {
     "lint": "eslint .",
