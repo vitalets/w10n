@@ -26,19 +26,17 @@ Each command has a `title` and a `run` callback. Callbacks may be synchronous or
 asynchronous and may return any value. Use an arrow callback when calling an
 object's method to preserve its receiver.
 
-## Installation
+## Install or update with agent
 
-```sh
-npx shadcn@latest add vitalets/w10n/debug-context-menu
-```
-
-## Updating
-
-Give your coding agent this instruction:
+Give your agent the prompt:
 
 ```text
-Update local w10n debug-context-menu module from https://github.com/vitalets/w10n/tree/main/src/debug-context-menu,
-preserving local customizations. Ask when unsure.
+Incorporate the `debug-context-menu` module into the current project using the source at https://github.com/vitalets/w10n/tree/main/src/debug-context-menu.
+
+1. Check whether the project already contains the module. Look under `src/w10n/` first.
+2. Start at the upstream `index.ts` and recursively follow relative imports and re-exports to identify the required TypeScript files. Skip `test/`.
+3. If the module is missing, copy those files into `src/w10n/<module>/` relative to the project root, preserving their paths within the module.
+4. If the module is already present, compare the upstream and local files and check how the project uses the module. Merge compatible upstream changes while preserving local customizations. If you find a conflict or breaking change, explain the impact and ask me how to proceed before making changes.
 ```
 
 ## Permissions

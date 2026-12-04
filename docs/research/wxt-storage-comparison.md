@@ -104,7 +104,7 @@ w10n provides none of these facilities
 ([public API](../../src/storage/index.ts)).
 
 w10n distributes self-contained TypeScript source without runtime imports
-([source](../../src/storage/index.ts), [registry](../../registry.json)).
+([source](../../src/storage/index.ts)).
 WXT is a package included with WXT or installed separately. Its runtime
 dependencies are `@wxt-dev/browser` and `superlock`; its build bundles `dequal`
 ([package manifest](https://github.com/wxt-dev/wxt/blob/main/packages/storage/package.json)).

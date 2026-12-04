@@ -55,10 +55,10 @@ To refresh the copies without building, run from the repository root:
 node scripts/copy-example-modules.mjs
 ```
 
-The script reads `registry.json` and copies its listed files from `src/` into
-`example/src/w10n/`, preserving module directories. Copying, including through `build:example`,
-**overwrites edits to those copied files**. Make module changes in the root
-`src/` directory and copy them again.
+The script copies TypeScript source from each module under `src/` into
+`example/src/w10n/`, preserving paths and skipping `test/` directories.
+Copying, including through `build:example`, **overwrites edits to those copied
+files**. Make module changes in the root `src/` directory and copy them again.
 
 To refresh the copies and build together, run `npm run build:example` from the
 repository root after installing the example's dependencies.

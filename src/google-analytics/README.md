@@ -2,21 +2,23 @@
 
 A GA4 client for typed events and built-in exception reporting.
 
-## Typed events
+## Install or update with agent
 
-Keep your extension's event types together in `analytics-events.ts`.
+Give your agent the prompt:
 
-```ts
-export type AnalyticsEvent =
-  | { name: 'options_opened' }
-  | {
-      name: 'theme_changed';
-      params: { theme: string };
-    };
+```text
+Incorporate the `google-analytics` module into the current project using the source at https://github.com/vitalets/w10n/tree/main/src/google-analytics.
+
+1. Check whether the project already contains the module. Look under `src/w10n/` first.
+2. Start at the upstream `index.ts` and recursively follow relative imports and re-exports to identify the required TypeScript files. Skip `test/`.
+3. If the module is missing, copy those files into `src/w10n/<module>/` relative to the project root, preserving their paths within the module.
+4. If the module is already present, compare the upstream and local files and check how the project uses the module. Merge compatible upstream changes while preserving local customizations. If you find a conflict or breaking change, explain the impact and ask me how to proceed before making changes.
 ```
 
-In `analytics.ts`, import the event type and export the configured client so
-other files in the same extension context can share it.
+## Usage
+
+Create and export a client in `analytics.ts` so other files in the same
+extension context can share it.
 
 ```ts
 import { GoogleAnalyticsClient } from './w10n/google-analytics';
@@ -29,27 +31,21 @@ export const analytics = new GoogleAnalyticsClient<AnalyticsEvent>({
 });
 ```
 
-Import the client wherever you send events.
-
-```ts
-import { analytics } from './analytics';
-
-await analytics.sendEvent('options_opened');
-await analytics.sendEvent('theme_changed', { theme: 'dark' });
-```
-
-Event names and parameters remain correlated. Required fields require a parameter
-object; all-optional parameters may be omitted. Parameterless events accept just
-the name or an undefined second argument. Supported values are strings, numbers,
-booleans, and undefined; undefined values are omitted from JSON. Types do not
-perform runtime schema validation. Application parameters must respect GA4 name,
-value, and parameter-count limits, including space for automatic metadata.
-
-`exception` is reserved for `sendException` and automatic capture. The exported
-`ExceptionEvent` type describes exception fields before automatic metadata is
-appended; it cannot be included in the application event union.
+In `analytics-events.ts`, define `AnalyticsEvent` as a union of event objects,
+each with a literal `name` and its own `params` shape when needed. For example,
+`await analytics.sendEvent('options_opened')` sends a parameterless event, and
+`await analytics.sendEvent('theme_changed', { theme: 'dark' })` sends an event
+with a required `theme` string. You can omit the second argument for events
+without required parameters. TypeScript checks event names and parameters at
+compile time. Use strings, numbers, booleans, or `undefined` for parameter
+values. The client omits `undefined` values from JSON. Keep application parameters
+within GA4 limits, including space for automatic metadata.
 
 ## Exceptions
+
+`exception` is reserved for manual reporting and automatic capture. Keep it
+outside the application event union. The exported `ExceptionEvent` type
+describes exception fields before the client adds automatic metadata.
 
 Use `sendException(error, customParams?)` to report a caught error. Add a
 custom parameter to record what the extension was doing.
@@ -122,21 +118,6 @@ If preprocessing throws or returns a non-string, `onError` receives a
 `preprocessing` failure and reporting continues with the original normalized
 message. Normal truncation, deduplication, and caps apply. A subsequent sending
 failure generates its own `onError` notification.
-
-## Installation
-
-```sh
-npx shadcn@latest add vitalets/w10n/google-analytics
-```
-
-## Updating
-
-Give your coding agent this instruction:
-
-```text
-Update local w10n google-analytics module from https://github.com/vitalets/w10n/tree/main/src/google-analytics,
-preserving local customizations. Ask when unsure.
-```
 
 ## Permissions
 
@@ -294,7 +275,7 @@ exception reporting through source you copy into your project.
 
 | Area               | This module                                                                                   | WXT Analytics                                                                                           |
 | ------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| Installation       | Source copied through the shadcn registry; no runtime dependencies                            | `@wxt-dev/analytics` npm package, with optional WXT module integration                                  |
+| Distribution       | Source copied into your project with no runtime dependencies                                  | `@wxt-dev/analytics` npm package, with optional WXT module integration                                  |
 | Providers          | GA4 Measurement Protocol only                                                                 | GA4 Measurement Protocol, Moderok, PostHog, Umami, and custom providers                                 |
 | Tracking API       | `sendEvent` with an application-defined union correlating event names and parameters          | `track`, `page`, `identify`, and `autoTrack` for UI clicks                                              |
 | Extension contexts | Background workers and extension-owned pages send directly; content scripts are outside scope | Supports content-script UI tracking and requires background initialization when used without WXT        |

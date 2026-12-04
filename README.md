@@ -9,6 +9,9 @@ modified, and maintained locally, including by AI agents.
 
 ## Modules
 
+Open a module’s README for a prompt you can give your coding agent to incorporate
+the module into your project.
+
 - [Storage](src/storage/README.md)
 - [Logger](src/logger/README.md) — always-on errors and configurable console logging.
 - [Errors](src/errors/README.md)
@@ -39,14 +42,7 @@ npm install
 npm test
 npm run tsc
 npm run lint
-npm run registry:validate
 ```
 
 ESLint uses the recommended JavaScript and TypeScript rules and respects the root
 and example `.gitignore` files. Run `npm run lint -- --fix` to apply available fixes.
-
-> When adding or removing distributable files in a module, update its `files`
-> list in `registry.json`.
-
-The shadcn validator detects invalid or missing referenced files, but cannot
-detect new distributable files that were not added to the registry.

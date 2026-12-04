@@ -3,16 +3,14 @@
 ## Project overview
 
 `w10n` is a collection of reusable TypeScript source modules for WebExtension
-projects. Consumers copy module source into their repositories through the
-shadcn registry, so published code must be easy to inspect, modify, and maintain
-without depending on this repository at runtime.
+projects. Consumers copy module source into their repositories, so published
+code must be easy to inspect, modify, and maintain without depending on this
+repository at runtime.
 
 ## Repository layout
 
 - `src/<module>/`: distributable module source. Each module exposes its public
   API from `index.ts`.
-- `registry.json`: shadcn registry metadata and the explicit list of files
-  distributed for each module.
 - `README.md`: user-facing project and module documentation.
 - `tsconfig.json`: strict, no-emit TypeScript configuration for WebExtension
   code.
@@ -24,11 +22,9 @@ Install dependencies with `npm install`, then use:
 - `npm test` — run the Vitest test suite once.
 - `npm run tsc` — type-check all files under `src/` without emitting output.
 - `npm run prettier` — check formatting across the repository.
-- `npm run registry:validate` — validate registry metadata and distributable files.
 
 Run `npm test`, `npm run tsc`, and `npm run prettier` before handing off a
-change. Run `npm run registry:validate` whenever `registry.json` changes. There
-is currently no build step.
+change.
 
 ## Design constraints
 
@@ -67,11 +63,9 @@ is currently no build step.
   success, after failure, and after an explicit update. Ensure older
   asynchronous work cannot overwrite newer explicit state.
 - Add Vitest coverage for behavior changes.
-- When adding, moving, or removing any distributable module file, update that
-  module's `files` array in `registry.json`. Registry validation cannot detect a
-  new source file omitted from this list.
-- Give registry files explicit consumer targets under
-  `~/src/w10n/<module>/`.
+- Keep distributable TypeScript files reachable from the module's `index.ts`
+  through relative imports or re-exports. Consumer prompts copy these files
+  into `src/w10n/<module>/` relative to the project root.
 - Use canonical terms from `CONTEXT.md` in public APIs, documentation, and tests.
 - Update the module description and `README.md` when its public API or usage
   changes.
@@ -83,7 +77,7 @@ is currently no build step.
   module.
 - For asynchronous startup examples, wrap setup in a named `init...()` function
   and invoke it with `void`.
-- Keep unrelated modules and registry entries untouched.
+- Keep unrelated modules untouched.
 
 ## Test conventions
 
@@ -110,9 +104,9 @@ is currently no build step.
 
 1. Create `src/<module>/index.ts` with the smallest useful public API.
 2. Add tests for observable behavior following the test conventions above.
-3. Add an item to `registry.json` and enumerate every distributable file.
-4. Document installation and usage in `README.md`.
-5. Run `npm test` and `npm run tsc`.
+3. Give the module README a prompt to incorporate the module and document its usage.
+4. Link to the module README from the root README.
+5. Run the development checks above.
 
 ## Source file structure
 

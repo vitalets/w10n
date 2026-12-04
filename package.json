@@ -10,8 +10,7 @@
     "tsc": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
     "build:example": "node scripts/copy-example-modules.mjs && npm --prefix example run build",
-    "update:rules": "cp ../agentic-dev/rules/ts-file-structure/ts-file-structure.md ../agentic-dev/rules/good-tests/good-tests.md .agents/rules/",
-    "registry:validate": "npx --yes shadcn@latest registry validate"
+    "update:rules": "cp ../agentic-dev/rules/ts-file-structure/ts-file-structure.md ../agentic-dev/rules/good-tests/good-tests.md .agents/rules/"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

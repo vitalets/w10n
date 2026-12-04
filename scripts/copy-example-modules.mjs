@@ -1,28 +1,36 @@
 /**
- * Copies registry module sources into the example's consumer-style source tree.
+ * Copies module sources into the example's consumer-style source tree.
  */
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
-import { dirname, resolve } from 'node:path';
+import { copyFile, mkdir, readdir } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const registry = JSON.parse(await readFile(resolve(root, 'registry.json'), 'utf8'));
-const sourcePrefix = 'src/';
+const sourceRoot = resolve(root, 'src');
+const destinationRoot = resolve(root, 'example/src/w10n');
 
-for (const item of registry.items) {
-  for (const file of item.files) await copyRegistryFile(file);
+for (const module of await readdir(sourceRoot, { withFileTypes: true })) {
+  if (module.isDirectory()) {
+    await copyModuleSources(
+      resolve(sourceRoot, module.name),
+      resolve(destinationRoot, module.name),
+    );
+  }
 }
 
-console.log('Copied registry modules to example/src/w10n.');
+console.log('Copied modules to example/src/w10n.');
 
 /**
- * Copies one supported registry source to its consumer destination.
+ * Copies TypeScript source files while preserving the module directory structure.
  */
-async function copyRegistryFile(file) {
-  if (!file.path.startsWith(sourcePrefix)) {
-    throw new Error(`Unsupported registry source: ${file.path}`);
+async function copyModuleSources(source, destination) {
+  const entries = await readdir(source, { withFileTypes: true });
+  for (const entry of entries.filter((entry) => entry.name !== 'test')) {
+    if (entry.isDirectory()) {
+      await copyModuleSources(resolve(source, entry.name), resolve(destination, entry.name));
+    } else if (entry.isFile() && entry.name.endsWith('.ts')) {
+      await mkdir(destination, { recursive: true });
+      await copyFile(resolve(source, entry.name), resolve(destination, entry.name));
+    }
   }
-  const destination = resolve(root, 'example/src/w10n', file.path.slice(sourcePrefix.length));
-  await mkdir(dirname(destination), { recursive: true });
-  await copyFile(resolve(root, file.path), destination);
 }

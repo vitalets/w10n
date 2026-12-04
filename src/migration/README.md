@@ -58,19 +58,17 @@ already has an installation handler, call and await `migrate()` there before
 rebuilding dependent state. Use one lifecycle owner. Awaiting the runner in one
 handler does not block other listeners, extension contexts, or independent startup work.
 
-## Installation
+## Install or update with agent
 
-```sh
-npx shadcn@latest add vitalets/w10n/migration
-```
-
-## Updating
-
-Give your coding agent this instruction:
+Give your agent the prompt:
 
 ```text
-Update local w10n migration module from https://github.com/vitalets/w10n/tree/main/src/migration,
-preserving local customizations. Ask when unsure.
+Incorporate the `migration` module into the current project using the source at https://github.com/vitalets/w10n/tree/main/src/migration.
+
+1. Check whether the project already contains the module. Look under `src/w10n/` first.
+2. Start at the upstream `index.ts` and recursively follow relative imports and re-exports to identify the required TypeScript files. Skip `test/`.
+3. If the module is missing, copy those files into `src/w10n/<module>/` relative to the project root, preserving their paths within the module.
+4. If the module is already present, compare the upstream and local files and check how the project uses the module. Merge compatible upstream changes while preserving local customizations. If you find a conflict or breaking change, explain the impact and ask me how to proceed before making changes.
 ```
 
 ## Permissions
