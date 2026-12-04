@@ -40,6 +40,8 @@ change.
   purpose, and update it whenever that purpose changes.
 - Give every function a multiline JSDoc block that states its purpose. Keep
   these comments purpose-only, without `@param` or `@returns` tags.
+- Use multiline JSDoc for module-level constant documentation and existing
+  declaration comments, including method comments.
 - Let TypeScript infer function return types. Add an explicit return type only
   when TypeScript requires one.
 - Place exported function declarations before private function declarations.
@@ -99,8 +101,10 @@ change.
 - Name test-harness results after the observable outcome they contain.
 - Add coverage to an existing behavior-oriented test file when it fits; create
   another file only for a distinct concern.
-- When creating or editing test files, follow
-  `.agents/rules/good-tests.md`.
+- Extract test values into variables when the name explains their role or an
+  inline expression would make the surrounding code harder to read.
+- Keep helpers specific to one test file at the bottom of that file. Put
+  shared helpers in a separate helpers file.
 
 ## Adding a module
 
@@ -110,6 +114,17 @@ change.
 4. Link to the module README from the root README.
 5. Run the development checks above.
 
-## Source file structure
+## Writing rules
 
-When creating or editing TypeScript files, follow `.agents/rules/ts-file-structure.md`.
+Apply these rules alongside the project-specific conventions above. Where they
+differ, follow the project-specific conventions.
+
+- Follow [Writing TypeScript](.agents/rules/writing-typescript.md) when creating
+  or editing `.ts` and `.tsx` source files. The rule excludes test and
+  configuration files.
+- Follow [Writing Tests](.agents/rules/writing-tests.md) when creating or
+  editing tests and test helpers.
+- Follow [Writing Docs](.agents/rules/writing-docs.md) when writing, editing, or
+  reviewing READMEs, guides, API references, and contributor documentation. Its
+  language and accuracy guidance also applies to plans, specs, and design
+  documents.

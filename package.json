@@ -13,8 +13,7 @@
     "prettier:w": "prettier --write --ignore-unknown .",
     "tsc": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
-    "build:example": "node scripts/copy-example-modules.mjs && npm --prefix example run build",
-    "update:rules": "cp ../agentic-dev/rules/ts-file-structure/ts-file-structure.md ../agentic-dev/rules/good-tests/good-tests.md .agents/rules/"
+    "build:example": "node scripts/copy-example-modules.mjs && npm --prefix example run build"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
