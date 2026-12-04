@@ -72,7 +72,7 @@
       "name": "google-analytics",
       "type": "registry:item",
       "title": "Google Analytics",
-      "description": "Typed GA4 events and bounded exception reporting with configurable delivery retries.",
+      "description": "GoogleAnalyticsClient sends typed GA4 events and reports caught and uncaught errors.",
       "files": [
         {
           "path": "src/google-analytics/index.ts",
@@ -85,6 +85,11 @@
           "target": "~/src/w10n/google-analytics/exceptions.ts"
         },
         {
+          "path": "src/google-analytics/options.ts",
+          "type": "registry:file",
+          "target": "~/src/w10n/google-analytics/options.ts"
+        },
+        {
           "path": "src/google-analytics/session.ts",
           "type": "registry:file",
           "target": "~/src/w10n/google-analytics/session.ts"
@@ -93,6 +98,11 @@
           "path": "src/google-analytics/transport.ts",
           "type": "registry:file",
           "target": "~/src/w10n/google-analytics/transport.ts"
+        },
+        {
+          "path": "src/google-analytics/types.ts",
+          "type": "registry:file",
+          "target": "~/src/w10n/google-analytics/types.ts"
         }
       ]
     },

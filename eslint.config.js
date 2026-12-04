@@ -43,7 +43,7 @@ export default defineConfig(
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['src/google-analytics/index.ts', 'example/src/w10n/google-analytics/index.ts'],
+    files: ['src/google-analytics/types.ts', 'example/src/w10n/google-analytics/types.ts'],
     rules: {
       // EventArguments uses {} to check whether event parameters are optional.
       '@typescript-eslint/no-empty-object-type': ['error', { allowObjectTypes: 'always' }],

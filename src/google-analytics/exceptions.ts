@@ -1,15 +1,8 @@
 /**
  * Normalizes exception descriptions and reports stack locations from the current extension.
  */
-export type ExceptionEvent = {
-  name: 'exception';
-  params: {
-    description: string;
-    stack?: string;
-    error_kind: 'caught_error' | 'uncaught_error' | 'unhandled_rejection';
-    fatal: false;
-  };
-};
+import type { ExceptionEvent } from './types';
+
 type ExceptionKind = ExceptionEvent['params']['error_kind'];
 
 type PreprocessingOptions = {
@@ -17,47 +10,28 @@ type PreprocessingOptions = {
   onPreprocessingFailure?: () => void;
 };
 
-type ReporterOptions<Context> = PreprocessingOptions & {
+type ReporterOptions<ExceptionParams> = PreprocessingOptions & {
   enabled: boolean;
   send: (
     name: 'exception',
     params: ExceptionEvent['params'],
-    context?: Context,
+    customParams?: ExceptionParams,
   ) => Promise<boolean>;
 };
 
 /**
- * Creates one exception reporter whose limits persist across capture registrations.
- */
-export function createExceptionReporter<Context = undefined>(options: ReporterOptions<Context>) {
-  const reporter = new ExceptionReporter(options);
-  return {
-    sendException: reporter.sendException,
-    captureExceptions: reporter.captureExceptions,
-    reportException: reporter.reportException,
-  };
-}
-
-/**
  * Retains exception limits and listener ownership for one analytics client.
  */
-class ExceptionReporter<Context> {
+export class ExceptionReporter<ExceptionParams> {
   private reported = new Set<string>();
   private stopCapture: (() => void) | undefined;
 
-  constructor(private options: ReporterOptions<Context>) {}
-
-  /**
-   * Reports a manually caught value using the client's shared exception limits.
-   */
-  sendException = (reason: unknown) => {
-    return this.reportException('caught_error', reason);
-  };
+  constructor(private options: ReporterOptions<ExceptionParams>) {}
 
   /**
    * Registers one pair of automatic listeners until their cleanup is invoked.
    */
-  captureExceptions = () => {
+  captureExceptions() {
     if (this.stopCapture) return this.stopCapture;
     if (
       typeof globalThis.addEventListener !== 'function' ||
@@ -65,8 +39,10 @@ class ExceptionReporter<Context> {
     ) {
       return ignoreResult;
     }
-    globalThis.addEventListener('error', this.onError);
-    globalThis.addEventListener('unhandledrejection', this.onRejection);
+    const onError = this.onError.bind(this);
+    const onRejection = this.onRejection.bind(this);
+    globalThis.addEventListener('error', onError);
+    globalThis.addEventListener('unhandledrejection', onRejection);
     let active = true;
     /**
      * Removes this registration without affecting manual reporting or later capture.
@@ -74,17 +50,21 @@ class ExceptionReporter<Context> {
     this.stopCapture = () => {
       if (!active) return;
       active = false;
-      globalThis.removeEventListener('error', this.onError);
-      globalThis.removeEventListener('unhandledrejection', this.onRejection);
+      globalThis.removeEventListener('error', onError);
+      globalThis.removeEventListener('unhandledrejection', onRejection);
       this.stopCapture = undefined;
     };
     return this.stopCapture;
-  };
+  }
 
   /**
    * Normalizes and records a unique exception before dispatching it.
    */
-  reportException = async (kind: ExceptionKind, reason: unknown, context?: Context) => {
+  async sendException(
+    reason: unknown,
+    customParams?: ExceptionParams,
+    kind: ExceptionKind = 'caught_error',
+  ) {
     if (!this.options.enabled) return false;
     try {
       let description = getDescription(reason);
@@ -98,11 +78,11 @@ class ExceptionReporter<Context> {
         error_kind: kind,
         fatal: false,
       };
-      return await this.options.send('exception', params, context);
+      return await this.options.send('exception', params, customParams);
     } catch {
       return false;
     }
-  };
+  }
 
   /**
    * Reserves a unique exception within the client's lifetime report limit.
@@ -116,17 +96,17 @@ class ExceptionReporter<Context> {
   /**
    * Reports uncaught errors without intercepting normal browser error handling.
    */
-  private onError = (event: ErrorEvent) => {
+  private onError(event: ErrorEvent) {
     if (event.error == null && !event.message) return;
-    void this.reportException('uncaught_error', event.error ?? event.message);
-  };
+    void this.sendException(event.error ?? event.message, undefined, 'uncaught_error');
+  }
 
   /**
    * Reports unhandled rejections without marking them as handled in the browser.
    */
-  private onRejection = (event: PromiseRejectionEvent) => {
-    void this.reportException('unhandled_rejection', event.reason);
-  };
+  private onRejection(event: PromiseRejectionEvent) {
+    void this.sendException(event.reason, undefined, 'unhandled_rejection');
+  }
 }
 
 /**

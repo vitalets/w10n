@@ -4,6 +4,28 @@
 import { expect, test, vi } from 'vitest';
 import { client, payload, emit, requests, failures, fetchMock } from './helpers';
 
+test('delivers startup errors after a shared client ID lookup', async () => {
+  const { clientId, resolveId } = pendingClientId();
+  const analytics = client({ clientId });
+  analytics.captureExceptions();
+  expect(clientId).not.toHaveBeenCalled();
+
+  emit('error', { message: 'foo' });
+  emit('unhandledrejection', { reason: 'bar' });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(requests).toEqual([]);
+
+  resolveId('321.654');
+  await vi.advanceTimersByTimeAsync(0);
+  expect(
+    requests.map(({ body }, i) => [JSON.parse(body).client_id, payload(i).description]),
+  ).toEqual([
+    ['321.654', 'foo'],
+    ['321.654', 'bar'],
+  ]);
+  expect(clientId).toHaveBeenCalledTimes(1);
+});
+
 test('failed reports count toward deduplication and the lifetime cap', async () => {
   fetchMock.mockResolvedValue(new Response(null, { status: 400 }));
   const analytics = client();
@@ -64,6 +86,7 @@ test('capture shares the lifetime limit with manual reports', async () => {
   emit('unhandledrejection', { reason: 'example' });
   await analytics.sendException('example');
   for (let i = 0; i < 7; i++) await analytics.sendException(`value ${i}`);
+  expect(await analytics.sendException('foo', { count: 1 })).toBe(false);
   emit('error', { message: 'another' });
   await vi.advanceTimersByTimeAsync(0);
   expect(requests).toHaveLength(10);
@@ -90,15 +113,15 @@ test.each(['addEventListener', 'removeEventListener'])(
 );
 
 test('capture cleanup is idempotent and does not disable manual reporting', async () => {
-  const analytics = client();
-  const stop = analytics.captureExceptions();
-  expect(analytics.captureExceptions()).toBe(stop);
+  const { captureExceptions, sendException } = client();
+  const stop = captureExceptions();
+  expect(captureExceptions()).toBe(stop);
   emit('error', { message: 'first' });
   await vi.advanceTimersByTimeAsync(0);
   stop();
   stop();
   emit('error', { message: 'second' });
-  expect(await analytics.sendException('manual')).toBe(true);
+  expect(await sendException('manual')).toBe(true);
   expect(requests.map((_, i) => payload(i).description)).toEqual(['first', 'manual']);
 });
 
@@ -116,3 +139,14 @@ test('old cleanup leaves later capture active with existing deduplication', asyn
   expect(requests.map((_, i) => payload(i).description)).toEqual(['first', 'second']);
   stopAgain();
 });
+
+/**
+ * Holds the installation ID until the test finishes dispatching startup errors.
+ */
+function pendingClientId() {
+  let resolveId!: (id: string) => void;
+  const promise = new Promise<string>((resolve) => {
+    resolveId = resolve;
+  });
+  return { clientId: vi.fn(() => promise), resolveId };
+}

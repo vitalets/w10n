@@ -1,29 +1,41 @@
 # Google Analytics
 
-Typed GA4 events and bounded exception reporting with configurable delivery retries.
+A GA4 client for typed events and built-in exception reporting.
 
 ## Typed events
 
-Define separate event types and combine them into an explicit union:
+Keep your extension's event types together in `analytics-events.ts`.
 
 ```ts
-import { createGoogleAnalytics } from './w10n/google-analytics';
+export type AnalyticsEvent =
+  | { name: 'options_opened' }
+  | {
+      name: 'theme_changed';
+      params: { theme: string };
+    };
+```
 
-type SettingChangedEvent = {
-  name: 'setting_changed';
-  params: { setting: 'theme' | 'open_in_new_tab'; value: string | boolean };
-};
-type WelcomeOpenedEvent = { name: 'welcome_opened' };
-type ExtensionEvent = SettingChangedEvent | WelcomeOpenedEvent;
+In `analytics.ts`, import the event type and export the configured client so
+other files in the same extension context can share it.
 
-export const analytics = createGoogleAnalytics<ExtensionEvent>({
+```ts
+import { GoogleAnalyticsClient } from './w10n/google-analytics';
+import type { AnalyticsEvent } from './analytics-events';
+
+export const analytics = new GoogleAnalyticsClient<AnalyticsEvent>({
   measurementId: 'G-...',
   apiSecret: '...',
   clientId: installationId, // Supplied by the extension.
 });
+```
 
-await analytics.sendEvent('setting_changed', { setting: 'theme', value: 'dark' });
-await analytics.sendEvent('welcome_opened');
+Import the client wherever you send events.
+
+```ts
+import { analytics } from './analytics';
+
+await analytics.sendEvent('options_opened');
+await analytics.sendEvent('theme_changed', { theme: 'dark' });
 ```
 
 Event names and parameters remain correlated. Required fields require a parameter
@@ -33,37 +45,50 @@ booleans, and undefined; undefined values are omitted from JSON. Types do not
 perform runtime schema validation. Application parameters must respect GA4 name,
 value, and parameter-count limits, including space for automatic metadata.
 
-`exception` is reserved: use `sendException` instead of `sendEvent`. The exported
+`exception` is reserved for `sendException` and automatic capture. The exported
 `ExceptionEvent` type describes exception fields before automatic metadata is
 appended; it cannot be included in the application event union.
 
 ## Exceptions
 
-Report a caught value explicitly:
+Use `sendException(error, customParams?)` to report a caught error. Add a
+custom parameter to record what the extension was doing.
 
 ```ts
 try {
   // ...
 } catch (error) {
-  await analytics.sendException(error);
+  await analytics.sendException(error, { operation: 'save_settings' });
 }
 ```
 
-Enable automatic capture separately:
+For an `Error`, the reporter uses its name, message, and extension stack locations.
+Custom parameters are sent as GA4 event parameters. For example, `operation`
+appears at `events[0].params.operation`, alongside `description`. Custom parameters
+support the same primitive values as `sendEvent`. To type-check them, pass a
+second type argument to `GoogleAnalyticsClient`, such as `{ operation: string }`.
+
+The client owns `description`, `stack`, `error_kind`, `fatal`, and the fields
+listed under [Automatic metadata](#automatic-metadata), including `debug_mode`.
+If a custom parameter uses one of those names, the client ignores it. The client
+omits `stack` when it has no extension frames and controls `debug_mode` through
+the `debug` option.
+
+Call `captureExceptions()` at startup to report uncaught errors and unhandled
+promise rejections automatically.
 
 ```ts
-const stopCapture = analytics.captureExceptions();
-// ...
-stopCapture();
+analytics.captureExceptions();
 ```
 
 Capture listens for `error` and `unhandledrejection`, ignoring resource errors
 without an error or message and preserving normal browser reporting. Repeated
-calls reuse the active registration and cleanup function. Cleanup is idempotent;
-manual reporting continues, and capture may be enabled again. Runtimes without
-global event listener APIs receive a no-op cleanup function.
+calls reuse the active registration. The returned cleanup function stops automatic
+capture and is safe to call more than once. Manual reporting continues, and
+capture may be enabled again. Runtimes without global event listener APIs receive
+a no-op cleanup function.
 
-Both paths normalize arbitrary caught values safely. Reports use `description`,
+Manual and automatic capture share the same reporter. Reports use `description`,
 optional `stack`, `fatal: false`, and `error_kind` (`caught_error`, `uncaught_error`,
 or `unhandled_rejection`). Descriptions and stacks are limited to 100 characters.
 For Chromium error stacks, `stack` contains script paths and line and column
@@ -75,21 +100,12 @@ uses error kind, final description, and final stack. Reports are recorded before
 dispatch, so failures count toward the cap. Cleanup and capture restart do not
 reset the cap or deduplication state.
 
-## Use a custom transport
-
-`createExceptionReporter({ enabled, send })` shares the same exception capture,
-normalization, and limits with an existing analytics transport. It exposes
-`sendException(reason)`, `captureExceptions()`, and
-`reportException(kind, reason, context?)`. The reporter passes the context as
-the third argument to `send(name, params, context)`, leaving the transport in
-control of how it is used.
-
 ## Preprocess exception messages
 
 Configure a synchronous callback to replace tab IDs or other varying message text:
 
 ```ts
-const analytics = createGoogleAnalytics<ExtensionEvent>({
+const analytics = new GoogleAnalyticsClient<AnalyticsEvent>({
   measurementId: 'G-...',
   apiSecret: '...',
   clientId: installationId,
@@ -98,7 +114,7 @@ const analytics = createGoogleAnalytics<ExtensionEvent>({
 ```
 
 This transforms `Error: No tab with id: 882489154.` into
-`Error: No tab with id: XXXXXXXXX.`. It runs for both reporting paths on the full
+`Error: No tab with id: XXXXXXXXX.`. It runs for all exception reports on the full
 normalized description, before truncation and deduplication. Distinct final stack locations or error
 kinds still produce distinct reports.
 
@@ -156,7 +172,7 @@ by [GA4 Measurement Protocol](https://developers.google.com/analytics/devguides/
 | ---------------------------- | ------------------------ | --------------------------------------------------- |
 | `measurementId`              | Required                 | GA4 stream identifier                               |
 | `apiSecret`                  | Required                 | Measurement Protocol credential                     |
-| `clientId`                   | Required                 | Extension-owned installation identity               |
+| `clientId`                   | Required                 | Installation ID string or async provider            |
 | `enabled`                    | `true`                   | Enables sending                                     |
 | `debug`                      | `false`                  | Adds `debug_mode` on the normal collection endpoint |
 | `retries`                    | `3`                      | Retries after the initial network attempt           |
@@ -164,10 +180,43 @@ by [GA4 Measurement Protocol](https://developers.google.com/analytics/devguides/
 | `onError`                    | Optional                 | Receives sanitized failure details                  |
 | `preprocessExceptionMessage` | Optional                 | Transforms normalized exception descriptions        |
 
-Configuration is copied at creation and fixed for the client lifetime. Missing,
-non-string, or blank identifiers throw synchronously, including for disabled
-clients. `retries` must be a non-negative safe integer; invalid values also throw
-synchronously. Set `retries: 0` to disable retries. Disabled sends return false without storage or network operations.
+Configuration is copied at creation and fixed for the client lifetime. The
+measurement ID, API secret, and any fixed client ID must be nonblank strings.
+Invalid configuration throws synchronously, including for disabled clients.
+`retries` must be a non-negative safe integer. Set `retries: 0` to disable
+retries. Disabled sends return false and skip ID lookup, storage, and network operations.
+
+### Load the client ID on demand
+
+In the background worker, pass an async function as `clientId` to reuse an ID
+from `chrome.storage.local` or create one on first use. You can enable exception
+capture immediately at startup.
+
+```ts
+export const analytics = new GoogleAnalyticsClient<AnalyticsEvent>({
+  measurementId: 'G-...',
+  apiSecret: '...',
+  clientId: getOrCreateClientId,
+});
+
+analytics.captureExceptions();
+
+async function getOrCreateClientId() {
+  const { analyticsClientId } = await chrome.storage.local.get('analyticsClientId');
+  if (typeof analyticsClientId === 'string' && analyticsClientId.trim()) {
+    return analyticsClientId;
+  }
+
+  const clientId = crypto.randomUUID();
+  await chrome.storage.local.set({ analyticsClientId: clientId });
+  return clientId;
+}
+```
+
+The first enabled send starts the lookup. Concurrent events and exceptions wait
+for the same lookup, and the client reuses a successful ID for its lifetime. If
+the provider fails or returns an invalid ID, waiting sends resolve to `false`
+and a later send can try again. The extension owns ID creation and persistence.
 
 ## Automatic metadata
 
@@ -195,21 +244,15 @@ For explicit page views, include a `page_view` event in the application's event
 union and send the full URL as `page_location`:
 
 ```ts
-type PageViewEvent = {
-  name: 'page_view';
-  params: { page_location: string; page_title: string };
-};
+type PageViewEvent = { name: 'page_view'; params: { page_location: string } };
 
-// With PageViewEvent included in the analytics client's event union:
-await analytics.sendEvent('page_view', {
-  page_location: location.href,
-  page_title: document.title,
-});
+// Include PageViewEvent in the client's event union.
+await analytics.sendEvent('page_view', { page_location: location.href });
 ```
 
-`page_location` is supplied by the application, not added automatically. It keeps
-the full URL, including the protocol, query string, and fragment, while
-`content_group` identifies only the pathname.
+The module omits `page_location` by default. An explicit value is preserved as
+supplied, including any query string or fragment. `content_group` already carries
+the document pathname.
 
 ## Sessions and delivery
 
@@ -222,7 +265,7 @@ initialization across contexts remains best-effort.
 Session storage survives worker restarts, but is cleared by browser restart or
 extension reload, update, or disable. No persistent event queue is maintained.
 
-Both sending methods resolve to `true` on HTTP success and `false` when skipped
+`sendEvent` and `sendException` resolve to `true` on HTTP success and `false` when skipped
 or failed. Preparation and sending failures never reject. HTTP success does not
 guarantee GA processing. Network errors and ten-second request timeouts receive
 up to three retries by default (four attempts total), with one-, two-, and
@@ -236,7 +279,7 @@ remaining alive. Worker termination or document closure may interrupt reporting
 without a result or callback. There are no keepalives, alarms, batching, or queues.
 
 `onError` receives an `AnalyticsFailure` with `category`, `attempts`, and an HTTP
-`status` when available. Categories are `metadata`, `storage`, `serialization`,
+`status` when available. Categories are `clientId`, `metadata`, `storage`, `serialization`,
 `network`, `timeout`, `http`, and `preprocessing`. Preparation failures have zero
 attempts. Final transport failure notifies once; skipping alone does not notify.
 Details exclude credentials, request URLs, payloads, and thrown values. Callback

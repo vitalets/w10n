@@ -1,8 +1,9 @@
 /**
  * Checks the public event type contract without dispatching analytics requests.
  */
-import { expectTypeOf, test } from 'vitest';
-import { createGoogleAnalytics, type ExceptionEvent } from '../index';
+import { expect, expectTypeOf, test } from 'vitest';
+import * as googleAnalytics from '../index';
+import { GoogleAnalyticsClient, type ExceptionEvent } from '../index';
 
 type Events =
   | { name: 'opened' }
@@ -11,15 +12,15 @@ type Events =
   | { name: 'maybe'; params?: { value: number } };
 const options = { measurementId: 'G-example', apiSecret: 'secret', clientId: '123.456' };
 
-test('exposes a factory with correlated application event arguments', () => {
-  expectTypeOf(createGoogleAnalytics<Events>).toBeFunction();
+test('exposes the analytics client as the sole runtime export', () => {
+  expect(Object.keys(googleAnalytics)).toEqual(['GoogleAnalyticsClient']);
 });
 
 /**
  * Exercises accepted and rejected calls during TypeScript checking only.
  */
 function checkTypes() {
-  const analytics = createGoogleAnalytics<Events>(options);
+  const analytics = new GoogleAnalyticsClient<Events>(options);
   expectTypeOf(analytics.sendEvent('opened')).toEqualTypeOf<Promise<boolean>>();
   analytics.sendEvent('opened', undefined);
   analytics.sendEvent('changed', { setting: 'theme', value: true });
@@ -31,24 +32,40 @@ function checkTypes() {
 }
 
 /**
+ * Checks custom exception parameters during TypeScript checking.
+ */
+function checkExceptionParams() {
+  const analytics = new GoogleAnalyticsClient<Events, { mode: 'auto' | 'manual' }>(options);
+  const error = new Error('foo');
+  expectTypeOf(analytics.sendException(error, { mode: 'auto' })).toEqualTypeOf<Promise<boolean>>();
+  analytics.sendException(error);
+  // @ts-expect-error Parameter values must match the declared type.
+  analytics.sendException(error, { mode: 'unknown' });
+  // @ts-expect-error Parameter names must match the declared type.
+  analytics.sendException(error, { strategy: 'domain' });
+  // @ts-expect-error Automatic capture supplies the browser error kind internally.
+  analytics.sendException(error, undefined, 'uncaught_error');
+}
+
+/**
  * Rejects unsupported event declarations during TypeScript checking.
  */
 function checkEventDeclarations() {
   // @ts-expect-error An event union must be supplied explicitly.
-  createGoogleAnalytics(options);
+  new GoogleAnalyticsClient(options);
   // @ts-expect-error Application events cannot redefine exception.
-  createGoogleAnalytics<Events | ExceptionEvent>(options);
+  new GoogleAnalyticsClient<Events | ExceptionEvent>(options);
   // @ts-expect-error Unrestricted event names would include exception.
-  createGoogleAnalytics<{ name: string }>(options);
+  new GoogleAnalyticsClient<{ name: string }>(options);
   // @ts-expect-error Non-primitive parameters are unsupported.
-  createGoogleAnalytics<{ name: 'invalid'; params: { value: object } }>(options);
+  new GoogleAnalyticsClient<{ name: 'invalid'; params: { value: object } }>(options);
 }
 
 /**
  * Rejects event arguments that violate the declared name and parameter contract.
  */
 function checkEventArguments() {
-  const analytics = createGoogleAnalytics<Events>(options);
+  const analytics = new GoogleAnalyticsClient<Events>(options);
   // @ts-expect-error Required parameters cannot be omitted.
   analytics.sendEvent('changed');
   // @ts-expect-error Required parameters cannot be undefined.
@@ -70,5 +87,6 @@ function checkEventArguments() {
   analytics.sendEvent(name, { value: 1 });
 }
 void checkTypes;
+void checkExceptionParams;
 void checkEventDeclarations;
 void checkEventArguments;

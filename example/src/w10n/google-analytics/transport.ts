@@ -1,13 +1,13 @@
 /**
  * Delivers analytics payloads with bounded attempts and sanitized failure outcomes.
  */
-import type { AnalyticsFailure } from './index';
+import type { AnalyticsFailure } from './types';
 
 /**
  * Bounds each analytics request attempt.
  */
 const REQUEST_TIMEOUT_MS = 10_000;
-type TransportOptions = { retries: number; notify: (failure: AnalyticsFailure) => void };
+type TransportOptions = { retries: number; onFailure: (failure: AnalyticsFailure) => void };
 
 /**
  * Retries only ambiguous network failures while retaining the original payload.
@@ -17,7 +17,7 @@ export async function transmit(url: string, body: string, options: TransportOpti
     const result = await request(url, body);
     if (result.category === 'http') return handleResponse(result, attempts, options);
     if (attempts === options.retries + 1) {
-      options.notify({ category: result.category, attempts });
+      options.onFailure({ category: result.category, attempts });
       return false;
     }
     await delay(attempts * 1000);
@@ -34,7 +34,7 @@ function handleResponse(
   options: TransportOptions,
 ) {
   if (result.ok) return true;
-  options.notify({ category: 'http', status: result.status, attempts });
+  options.onFailure({ category: 'http', status: result.status, attempts });
   return false;
 }
 

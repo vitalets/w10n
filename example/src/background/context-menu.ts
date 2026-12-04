@@ -4,7 +4,7 @@
 import { upsertContextMenu } from '../w10n/context-menu';
 import { withErrorStack } from '../w10n/errors';
 import { logger } from '../w10n/logger';
-import { analyticsReady } from './analytics';
+import { analytics } from './analytics';
 
 /**
  * Identifies the action command that opens extension options.
@@ -33,7 +33,6 @@ async function onContextMenuClicked(info: chrome.contextMenus.OnClickData) {
   if (info.menuItemId !== menuId) return;
   try {
     await withErrorStack(() => chrome.runtime.openOptionsPage());
-    const analytics = await analyticsReady;
     await analytics?.sendEvent('options_opened', { source: 'context_menu' });
   } catch (error) {
     logger.error('Could not open options', error);

@@ -101,8 +101,9 @@ into the extension and can be inspected by anyone receiving the build.**
 
 Without both nonblank values, analytics initialization is skipped: no analytics
 client ID is created and no analytics requests are sent. With both configured,
-the background persists `analyticsClientId`, enables automatic exception capture,
-and sends `options_opened` with `source: 'context_menu'` after the context-menu
+the background registers automatic exception capture at startup and loads or creates
+the persisted `analyticsClientId` on the first send. It sends `options_opened`
+with `source: 'context_menu'` after the context-menu
 item successfully opens options. The popup button does not send this event.
 
 Analytics is optional and does not block opening options. Delivery depends on

@@ -2,7 +2,7 @@
  * Verifies event payloads and fixed configuration.
  */
 import { expect, test, vi } from 'vitest';
-import { createGoogleAnalytics, type GoogleAnalyticsOptions } from '../index';
+import { GoogleAnalyticsClient, type GoogleAnalyticsOptions } from '../index';
 import {
   client,
   payload,
@@ -16,9 +16,10 @@ import {
   type Events,
 } from './helpers';
 
-test('sends one typed event with extension context and user agent', async () => {
+test('sends a typed event with a configured string ID and extension metadata', async () => {
   stubTimeZone('Europe/Madrid');
-  expect(await client().sendEvent('changed', { value: true, omitted: undefined })).toBe(true);
+  const { sendEvent } = client();
+  expect(await sendEvent('changed', { value: true, omitted: undefined })).toBe(true);
   expect(JSON.parse(requests[0].body)).toEqual({
     client_id: '123.456',
     user_agent: 'Example Browser',
@@ -81,36 +82,36 @@ test.each(['measurementId', 'apiSecret', 'clientId'] as const)(
   },
 );
 
-test('disabled clients skip all storage and network work', async () => {
-  const analytics = client({ enabled: false });
+test('disabled clients skip ID lookup, storage, and network work', async () => {
+  const clientId = vi.fn(async () => '123.456');
+  const analytics = client({ enabled: false, clientId });
   expect(await analytics.sendEvent('opened')).toBe(false);
-  expect(await analytics.sendException('example')).toBe(false);
+  expect(await analytics.sendException('foo', { count: 1 })).toBe(false);
+  expect(clientId).not.toHaveBeenCalled();
   expect(getStorage).not.toHaveBeenCalled();
   expect(setStorage).not.toHaveBeenCalled();
   expect(requests).toEqual([]);
   expect(failures).toEqual([]);
 });
 
-test.each(['/', '/options/index.html', '/options/index.html?tab=general#theme'])(
-  'reports document path %s',
-  async (path) => {
-    vi.stubGlobal('document', {});
-    vi.stubGlobal('location', new URL(`chrome-extension://example${path}`));
-    const analytics = client();
-    await analytics.sendEvent('opened');
-    await analytics.sendException('example');
-    for (const request of requests) {
-      const params = JSON.parse(request.body).events[0].params;
-      expect(params.content_group).toBe(new URL(`chrome-extension://example${path}`).pathname);
-    }
-  },
-);
+test('groups document events and exceptions by pathname without adding page location', async () => {
+  vi.stubGlobal('document', {});
+  vi.stubGlobal('location', new URL('chrome-extension://example/options/index.html?foo=bar#baz'));
+  const analytics = client();
+  await analytics.sendEvent('opened');
+  await analytics.sendException('example');
+  expect(payload()).toHaveProperty('content_group', '/options/index.html');
+  expect(payload(1)).toHaveProperty('content_group', '/options/index.html');
+  expect(payload()).not.toHaveProperty('page_location');
+  expect(payload(1)).not.toHaveProperty('page_location');
+  expect(payload()).not.toHaveProperty('page_path');
+});
 
 test('preserves the full page-view URL while grouping by pathname', async () => {
   const url = 'chrome-extension://example/options/index.html?tab=general#theme';
   vi.stubGlobal('document', {});
   vi.stubGlobal('location', new URL(url));
-  const analytics = createGoogleAnalytics<{
+  const analytics = new GoogleAnalyticsClient<{
     name: 'page_view';
     params: { page_location: string; page_title: string };
   }>(config);
@@ -135,7 +136,7 @@ test('keeps the last 100 characters of the content group pathname', async () => 
 
 test('module metadata overrides caller values including disabled debug mode', async () => {
   stubTimeZone('Europe/Madrid');
-  const analytics = createGoogleAnalytics<{
+  const analytics = new GoogleAnalyticsClient<{
     name: 'opened';
     params: Record<string, string | number | boolean>;
   }>(config);
@@ -159,7 +160,7 @@ test('module metadata overrides caller values including disabled debug mode', as
 
 test('debug mode uses the normal endpoint and snapshots configuration', async () => {
   const options = { ...config, debug: true };
-  const analytics = createGoogleAnalytics<Events>(options);
+  const analytics = new GoogleAnalyticsClient<Events>(options);
   options.debug = false;
   options.clientId = 'other';
   await analytics.sendEvent('opened');

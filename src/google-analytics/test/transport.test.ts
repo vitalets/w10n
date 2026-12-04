@@ -90,12 +90,40 @@ test.each([-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
   },
 );
 
+test('skips delivery when browser metadata is unavailable', async () => {
+  vi.stubGlobal('navigator', undefined);
+
+  expect(await client().sendEvent('opened')).toBe(false);
+  expect(requests).toEqual([]);
+  expect(failures).toEqual([{ category: 'metadata', attempts: 0 }]);
+});
+
 test('storage failure does not poison later sends', async () => {
   getStorage.mockRejectedValueOnce(new Error('private storage data'));
   const analytics = client();
   expect(await analytics.sendEvent('opened')).toBe(false);
   expect(await analytics.sendEvent('opened')).toBe(true);
   expect(failures).toEqual([{ category: 'storage', attempts: 0 }]);
+});
+
+test('retries the ID lookup on a later send after rejection', async () => {
+  const clientId = vi.fn(async () => '321.654').mockRejectedValueOnce(new Error('private data'));
+  const analytics = client({ clientId });
+  expect(await analytics.sendEvent('opened')).toBe(false);
+  expect(requests).toEqual([]);
+  expect(getStorage).not.toHaveBeenCalled();
+  expect(failures).toEqual([{ category: 'clientId', attempts: 0 }]);
+
+  expect(await analytics.sendEvent('opened')).toBe(true);
+  expect(JSON.parse(requests[0].body).client_id).toBe('321.654');
+  expect(await analytics.sendEvent('opened')).toBe(true);
+  expect(clientId).toHaveBeenCalledTimes(2);
+});
+
+test('skips sending when the ID provider returns a blank value', async () => {
+  expect(await client({ clientId: async () => ' ' }).sendEvent('opened')).toBe(false);
+  expect(requests).toEqual([]);
+  expect(failures).toEqual([{ category: 'clientId', attempts: 0 }]);
 });
 
 test('serialization failures resolve false', async () => {

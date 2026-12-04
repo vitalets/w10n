@@ -1,9 +1,54 @@
 /**
  * Verifies exception normalization and preprocessing.
  */
-import { expect, test, vi } from 'vitest';
-import { createExceptionReporter } from '../index';
-import { client, payload, failures, fetchMock } from './helpers';
+import { expect, test } from 'vitest';
+import { GoogleAnalyticsClient } from '../index';
+import { client, config, payload, failures, fetchMock, type Events } from './helpers';
+
+test('sends custom parameters with a normalized exception', async () => {
+  const analytics = new GoogleAnalyticsClient<
+    Events,
+    { mode: 'auto' | 'manual'; strategy: string }
+  >(config);
+  const reason = new Error('foo');
+  reason.stack = 'Error: foo\n    at chrome-extension://example-id/background.js:1:2';
+  expect(analytics).not.toHaveProperty('reportException');
+  expect(
+    await analytics.sendException(reason, {
+      mode: 'auto',
+      strategy: 'domain',
+    }),
+  ).toBe(true);
+  expect(payload()).toMatchObject({
+    mode: 'auto',
+    strategy: 'domain',
+    description: 'Error: foo',
+    stack: 'background.js:1:2',
+    error_kind: 'caught_error',
+    fatal: false,
+  });
+  expect(await analytics.sendException(reason)).toBe(false);
+});
+
+test('protects exception fields and metadata from custom parameters', async () => {
+  await client().sendException('foo', {
+    description: 'bar',
+    stack: 'background.js:1:2',
+    error_kind: 'uncaught_error',
+    fatal: true,
+    content_group: 'baz',
+    debug_mode: true,
+  });
+
+  expect(payload()).toMatchObject({
+    description: 'foo',
+    error_kind: 'caught_error',
+    fatal: false,
+    content_group: 'background',
+  });
+  expect(payload()).not.toHaveProperty('stack');
+  expect(payload()).not.toHaveProperty('debug_mode');
+});
 
 test('preprocesses messages before truncation and deduplication', async () => {
   const analytics = client({
@@ -137,16 +182,4 @@ test('fallback reporting survives error callback rejection', async () => {
   });
   expect(await analytics.sendException('original')).toBe(true);
   expect(payload().description).toBe('original');
-});
-
-test('forwards explicit exception context to a custom transport', async () => {
-  const send = vi.fn(async () => true);
-  const analytics = createExceptionReporter<{ count: number }>({ enabled: true, send });
-
-  expect(await analytics.reportException('unhandled_rejection', 'foo', { count: 2 })).toBe(true);
-  expect(send).toHaveBeenCalledWith(
-    'exception',
-    { description: 'foo', error_kind: 'unhandled_rejection', fatal: false },
-    { count: 2 },
-  );
 });

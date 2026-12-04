@@ -3,7 +3,7 @@
  */
 import { afterEach, beforeEach, vi, type Mock } from 'vitest';
 import {
-  createGoogleAnalytics,
+  GoogleAnalyticsClient,
   type AnalyticsFailure,
   type GoogleAnalyticsOptions,
 } from '../index';
@@ -42,7 +42,7 @@ afterEach(() => {
  * Creates a client that collects safe failure outcomes for assertions.
  */
 export function client(options: Partial<GoogleAnalyticsOptions> = {}) {
-  return createGoogleAnalytics<Events>({
+  return new GoogleAnalyticsClient<Events>({
     ...config,
     onError: (failure) => {
       failures.push(failure);

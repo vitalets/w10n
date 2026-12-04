@@ -1,132 +1,164 @@
 /**
- * Sends typed extension events and exceptions through the GA4 Measurement Protocol.
+ * Sends typed analytics events and exceptions through the GA4 Measurement Protocol.
  */
-import { createExceptionReporter } from './exceptions';
+import { ExceptionReporter } from './exceptions';
+import { resolveOptions, validateClientId } from './options';
 import { refreshSession } from './session';
 import { transmit } from './transport';
+import type {
+  AnalyticsEvent,
+  AnalyticsFailure,
+  AnalyticsParameters,
+  Configuration,
+  EventArguments,
+  GoogleAnalyticsOptions,
+} from './types';
 
 /**
  * Receives GA4 Measurement Protocol events.
  */
 const GA_ENDPOINT = 'https://www.google-analytics.com/mp/collect';
-export { createExceptionReporter, type ExceptionEvent } from './exceptions';
-
-type AnalyticsParameter = string | number | boolean | undefined;
-type AnalyticsEvent = { name: string; params?: Record<string, AnalyticsParameter> };
-export type AnalyticsFailure = {
-  category:
-    'metadata' | 'storage' | 'serialization' | 'network' | 'timeout' | 'http' | 'preprocessing';
-  attempts: number;
-  status?: number;
-};
-export type GoogleAnalyticsOptions = {
-  measurementId: string;
-  apiSecret: string;
-  clientId: string;
-  enabled?: boolean;
-  debug?: boolean;
-  retries?: number;
-  sessionStorageKey?: string;
-  onError?: (failure: AnalyticsFailure) => void | Promise<void>;
-  preprocessExceptionMessage?: (message: string) => string;
-};
-type EventArguments<Event extends AnalyticsEvent> = Event extends unknown
-  ? 'params' extends keyof Event
-    ? {} extends NonNullable<Event['params']>
-      ? [name: Event['name'], params?: Event['params']]
-      : undefined extends Event['params']
-        ? [name: Event['name'], params?: Event['params']]
-        : [name: Event['name'], params: Event['params']]
-    : [name: Event['name'], params?: undefined]
-  : never;
-type Configuration<Event extends AnalyticsEvent> = [Event] extends [never]
-  ? never
-  : 'exception' extends Event['name']
-    ? never
-    : GoogleAnalyticsOptions;
+export type { AnalyticsFailure, ExceptionEvent, GoogleAnalyticsOptions } from './types';
 
 type SendContext = {
+  clientId: string;
   metadata: ReturnType<typeof getMetadata>;
   userAgent: string;
   sessionId: string;
 };
 
 /**
- * Creates a fixed-configuration analytics client for one extension context.
+ * Sends typed events and exceptions from one extension context.
  */
-export function createGoogleAnalytics<Event extends AnalyticsEvent = never>(
-  options: Configuration<Event>,
-) {
-  const config = { ...options };
-  const client = new AnalyticsClient(config);
-  const { sendException, captureExceptions } = createExceptionReporter({
-    enabled: config.enabled !== false,
-    send: (name, params) => client.send(name, params),
-    preprocess: config.preprocessExceptionMessage,
-    onPreprocessingFailure: () => client.notify({ category: 'preprocessing', attempts: 0 }),
-  });
-  return { sendEvent, sendException, captureExceptions };
+export class GoogleAnalyticsClient<
+  Event extends AnalyticsEvent = never,
+  ExceptionParams extends AnalyticsParameters = AnalyticsParameters,
+> {
+  #config: ReturnType<typeof resolveOptions>;
+  #reporter: ExceptionReporter<ExceptionParams>;
+  #sessionTail = Promise.resolve();
+  #clientIdLookup?: Promise<string>;
+  #url: string;
+
+  constructor(options: Configuration<Event>) {
+    const config = resolveOptions(options);
+    this.#config = config;
+    this.#url = getCollectionUrl(config);
+    this.#reporter = new ExceptionReporter<ExceptionParams>({
+      enabled: config.enabled,
+      send: (name, params, customParams) =>
+        this.#send(name, { ...customParams, ...params, stack: params.stack }),
+      preprocess: config.preprocessExceptionMessage,
+      onPreprocessingFailure: () =>
+        this.#reportAnalyticsFailure({ category: 'preprocessing', attempts: 0 }),
+    });
+    this.sendEvent = this.sendEvent.bind(this);
+    this.sendException = this.sendException.bind(this);
+    this.captureExceptions = this.captureExceptions.bind(this);
+  }
 
   /**
    * Sends an application event with correlated name and parameter types.
    */
-  function sendEvent(...args: EventArguments<Event>) {
-    return client.send(args[0], args[1]);
+  sendEvent(...args: EventArguments<Event>) {
+    return this.#send(args[0], args[1]);
   }
-}
 
-/**
- * Coordinates preparation and serialized session activity for one client.
- */
-class AnalyticsClient {
-  private sessionTail = Promise.resolve();
-  private retries: number;
-  private url: string;
+  /**
+   * Sends a caught exception with optional custom event parameters.
+   */
+  sendException(reason: unknown, customParams?: ExceptionParams) {
+    return this.#reporter.sendException(reason, customParams);
+  }
 
-  constructor(private config: GoogleAnalyticsOptions) {
-    this.retries = validateConfiguration(config);
-    this.url = getCollectionUrl(config);
+  /**
+   * Enables automatic capture of uncaught errors and unhandled rejections.
+   */
+  captureExceptions() {
+    return this.#reporter.captureExceptions();
   }
 
   /**
    * Prepares a logical send once and contains all preparation and transport failures.
    */
-  async send(name: string, params?: Record<string, AnalyticsParameter>) {
-    if (this.config.enabled === false) return false;
-    let category: AnalyticsFailure['category'] = 'metadata';
+  async #send(name: string, params?: AnalyticsParameters) {
+    if (!this.#config.enabled) return false;
+    const context = await this.#prepareSendContext();
+    if (!context) return false;
     try {
-      const metadata = getMetadata();
-      const userAgent = navigator.userAgent;
-      category = 'storage';
-      const sessionId = await this.refreshSession();
-      category = 'serialization';
-      const body = this.serialize({ name, params }, { metadata, userAgent, sessionId });
-      return await transmit(this.url, body, { retries: this.retries, notify: this.notify });
+      return await transmit(this.#url, this.#serialize({ name, params }, context), {
+        retries: this.#config.retries,
+        onFailure: (failure) => this.#reportAnalyticsFailure(failure),
+      });
     } catch {
-      this.notify({ category, attempts: 0 });
+      this.#reportPreparationFailure('serialization');
       return false;
     }
   }
 
   /**
+   * Collects the browser metadata, client ID, and session needed for delivery.
+   */
+  async #prepareSendContext() {
+    const browserContext = this.#readBrowserContext();
+    if (!browserContext) return;
+    const configuredId = this.#config.clientId;
+    const clientId =
+      typeof configuredId === 'string'
+        ? configuredId
+        : await this.#resolveClientId(configuredId).catch(() =>
+            this.#reportPreparationFailure('clientId'),
+          );
+    if (clientId === undefined) return;
+    const sessionId = await this.#refreshSession().catch(() =>
+      this.#reportPreparationFailure('storage'),
+    );
+    if (sessionId === undefined) return;
+    return { ...browserContext, clientId, sessionId };
+  }
+
+  /**
+   * Reads browser metadata before preparing the client ID or session.
+   */
+  #readBrowserContext() {
+    try {
+      return { metadata: getMetadata(), userAgent: navigator.userAgent };
+    } catch {
+      this.#reportPreparationFailure('metadata');
+    }
+  }
+
+  /**
+   * Shares the ID lookup across sends and clears failed lookups for the next send.
+   */
+  #resolveClientId(provider: () => Promise<string>) {
+    this.#clientIdLookup ??= Promise.resolve()
+      .then(() => provider())
+      .then(validateClientId)
+      .catch((error: unknown) => {
+        this.#clientIdLookup = undefined;
+        throw error;
+      });
+    return this.#clientIdLookup;
+  }
+
+  /**
    * Queues session activity without letting failed storage work block later sends.
    */
-  private refreshSession() {
-    const session = this.sessionTail.then(() =>
-      refreshSession(this.config.sessionStorageKey ?? 'googleAnalyticsSession'),
-    );
-    this.sessionTail = session.then(ignoreResult, ignoreResult);
+  #refreshSession() {
+    const session = this.#sessionTail.then(() => refreshSession(this.#config.sessionStorageKey));
+    this.#sessionTail = session.then(ignoreResult, ignoreResult);
     return session;
   }
 
   /**
    * Serializes an event with captured context and authoritative module parameters.
    */
-  private serialize({ name, params }: AnalyticsEvent, context: SendContext) {
+  #serialize({ name, params }: AnalyticsEvent, context: SendContext) {
     const eventParams = { ...params };
     delete eventParams.debug_mode;
     return JSON.stringify({
-      client_id: this.config.clientId,
+      client_id: context.clientId,
       user_agent: context.userAgent,
       events: [
         {
@@ -136,7 +168,7 @@ class AnalyticsClient {
             ...context.metadata,
             session_id: context.sessionId,
             engagement_time_msec: 100,
-            ...(this.config.debug ? { debug_mode: true } : {}),
+            ...(this.#config.debug ? { debug_mode: true } : {}),
           },
         },
       ],
@@ -144,36 +176,20 @@ class AnalyticsClient {
   }
 
   /**
-   * Delivers sanitized failure details without allowing callback failures to escape.
+   * Reports a failure before any transport attempts have been made.
    */
-  notify = (failure: AnalyticsFailure) => {
+  #reportPreparationFailure(category: AnalyticsFailure['category']) {
+    this.#reportAnalyticsFailure({ category, attempts: 0 });
+  }
+
+  /**
+   * Calls the configured error handler and contains any errors it raises.
+   */
+  #reportAnalyticsFailure(failure: AnalyticsFailure) {
     try {
-      void Promise.resolve(this.config.onError?.(failure)).catch(ignoreResult);
+      void Promise.resolve(this.#config.onError?.(failure)).catch(ignoreResult);
     } catch {
       // Error callbacks must not interrupt analytics or create recursive reports.
-    }
-  };
-}
-
-/**
- * Rejects invalid fixed configuration before creating client state.
- */
-function validateConfiguration(config: GoogleAnalyticsOptions) {
-  validateCredentials(config);
-  const retries = config.retries ?? 3;
-  if (!Number.isSafeInteger(retries) || retries < 0) {
-    throw new Error('Invalid analytics retries: expected a non-negative safe integer');
-  }
-  return retries;
-}
-
-/**
- * Requires nonempty analytics destination and client credentials.
- */
-function validateCredentials(config: GoogleAnalyticsOptions) {
-  for (const key of ['measurementId', 'apiSecret', 'clientId'] as const) {
-    if (typeof config[key] !== 'string' || !config[key].trim()) {
-      throw new Error(`Missing or invalid analytics ${key}`);
     }
   }
 }
@@ -194,12 +210,21 @@ function getCollectionUrl(config: GoogleAnalyticsOptions) {
 function getMetadata() {
   const isBackground = typeof document === 'undefined';
   return {
-    page: isBackground ? 'background' : location.href.slice(0, 100),
-    content_group: isBackground
-      ? 'background'
-      : (location.pathname + location.search + location.hash).slice(0, 100),
+    content_group: isBackground ? 'background' : location.pathname.slice(-100),
     extension_version: chrome.runtime.getManifest().version,
+    time_zone: getTimeZone(),
   };
+}
+
+/**
+ * Reads the runtime's IANA time zone with a fallback when unavailable.
+ */
+function getTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown';
+  } catch {
+    return 'unknown';
+  }
 }
 
 /**
