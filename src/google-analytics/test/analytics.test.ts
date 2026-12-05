@@ -23,6 +23,7 @@ test('sends a typed event with a configured string ID and extension metadata', a
   expect(JSON.parse(requests[0].body)).toEqual({
     client_id: '123.456',
     user_agent: 'Example Browser',
+    device: { language: 'en-US' },
     events: [
       {
         name: 'changed',

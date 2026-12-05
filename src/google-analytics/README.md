@@ -221,6 +221,10 @@ for events and exceptions. It is read once per logical send; retries reuse that
 value. If detection returns an empty value or throws, it is `'unknown'` and
 delivery continues normally.
 
+Events and exceptions include the browser UI language from
+`chrome.i18n.getUILanguage()` in GA4's top-level `device.language` field.
+Retries reuse the language captured for the original send.
+
 The document content group excludes query strings and fragments; for example,
 `/options/index.html`. Pathnames longer than 100 characters are truncated from the
 start, keeping the end of the path. Caller parameters cannot override

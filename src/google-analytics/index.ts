@@ -24,6 +24,7 @@ type SendContext = {
   clientId: string;
   metadata: ReturnType<typeof getMetadata>;
   userAgent: string;
+  language: string;
   sessionId: string;
 };
 
@@ -122,7 +123,11 @@ export class GoogleAnalyticsClient<
    */
   #readBrowserContext() {
     try {
-      return { metadata: getMetadata(), userAgent: navigator.userAgent };
+      return {
+        metadata: getMetadata(),
+        userAgent: navigator.userAgent,
+        language: chrome.i18n.getUILanguage(),
+      };
     } catch {
       this.#reportPreparationFailure('metadata');
     }
@@ -160,6 +165,7 @@ export class GoogleAnalyticsClient<
     return JSON.stringify({
       client_id: context.clientId,
       user_agent: context.userAgent,
+      device: { language: context.language },
       events: [
         {
           name,

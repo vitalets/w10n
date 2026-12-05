@@ -84,6 +84,7 @@ export function stubTimeZone(timeZone: string | Error) {
  */
 function installBrowser() {
   vi.stubGlobal('chrome', {
+    i18n: { getUILanguage: () => 'en-US' },
     runtime: {
       getManifest: () => ({ version: '1.2.3' }),
       getURL: (path: string) => `chrome-extension://example-id/${path.replace(/^\//, '')}`,
