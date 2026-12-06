@@ -44,7 +44,8 @@ Incorporate the `context-menu` module into the current project using the source 
 https://github.com/vitalets/w10n/tree/main/src/context-menu.
 
 1. Check whether the project already contains the module. Look under `src/w10n/` first.
-2. Start at the upstream `index.ts` and recursively follow relative imports
+2. Read the upstream module’s `README.md` for usage examples and guidance.
+   Starting from the upstream `index.ts`, recursively follow relative imports
    and re-exports to identify the required TypeScript files. Skip `test/`.
 3. If the module is missing, copy those files into `src/w10n/<module>/`
    relative to the project root, preserving their paths within the module.
