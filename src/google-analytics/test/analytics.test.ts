@@ -16,13 +16,12 @@ import {
   type Events,
 } from './helpers';
 
-test('sends a typed event with a configured string ID and extension metadata', async () => {
+test('sends a typed event with a configured string ID and automatic fields', async () => {
   stubTimeZone('Europe/Madrid');
   const { sendEvent } = client();
   expect(await sendEvent('changed', { value: true, omitted: undefined })).toBe(true);
   expect(JSON.parse(requests[0].body)).toEqual({
     client_id: '123.456',
-    user_agent: 'Example Browser',
     device: { language: 'en-US' },
     events: [
       {
@@ -135,7 +134,7 @@ test('keeps the last 100 characters of the content group pathname', async () => 
   expect(payload().content_group).toBe('a'.repeat(89) + '/index.html');
 });
 
-test('module metadata overrides caller values including disabled debug mode', async () => {
+test('automatic fields override caller values including disabled debug mode', async () => {
   stubTimeZone('Europe/Madrid');
   const analytics = new GoogleAnalyticsClient<{
     name: 'opened';

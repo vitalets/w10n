@@ -4,7 +4,7 @@
 import { expect, test, vi } from 'vitest';
 import { client, requests, failures, fetchMock, getStorage, setStorage } from './helpers';
 
-test('retries network failures with the original metadata and payload', async () => {
+test('retries network failures with the original payload', async () => {
   fetchMock
     .mockRejectedValueOnce(new Error('private request'))
     .mockRejectedValueOnce(new Error('private request'))
@@ -90,12 +90,23 @@ test.each([-1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
   },
 );
 
-test('skips delivery when browser metadata is unavailable', async () => {
-  vi.stubGlobal('navigator', undefined);
+test('skips delivery when the extension version is unavailable', async () => {
+  vi.spyOn(chrome.runtime, 'getManifest').mockImplementationOnce(() => {
+    throw new Error('manifest unavailable');
+  });
 
   expect(await client().sendEvent('opened')).toBe(false);
   expect(requests).toEqual([]);
-  expect(failures).toEqual([{ category: 'metadata', attempts: 0 }]);
+  expect(failures).toEqual([{ category: 'extensionVersion', attempts: 0 }]);
+});
+
+test('skips delivery when the document path is unavailable', async () => {
+  vi.stubGlobal('document', {});
+  vi.stubGlobal('location', undefined);
+
+  expect(await client().sendEvent('opened')).toBe(false);
+  expect(requests).toEqual([]);
+  expect(failures).toEqual([{ category: 'contentGroup', attempts: 0 }]);
 });
 
 test('storage failure does not poison later sends', async () => {

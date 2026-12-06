@@ -30,7 +30,7 @@ test('sends custom parameters with a normalized exception', async () => {
   expect(await analytics.sendException(reason)).toBe(false);
 });
 
-test('protects exception fields and metadata from custom parameters', async () => {
+test('protects automatic exception fields from custom parameters', async () => {
   await client().sendException('foo', {
     description: 'bar',
     stack: 'background.js:1:2',

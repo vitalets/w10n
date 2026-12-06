@@ -46,13 +46,13 @@ with a required `theme` string. You can omit the second argument for events
 without required parameters. TypeScript checks event names and parameters at
 compile time. Use strings, numbers, booleans, or `undefined` for parameter
 values. The client omits `undefined` values from JSON. Keep application parameters
-within GA4 limits, including space for automatic metadata.
+within GA4 limits, including space for automatic event parameters.
 
 ## Exceptions
 
 `exception` is reserved for manual reporting and automatic capture. Keep it
 outside the application event union. The exported `ExceptionEvent` type
-describes exception fields before the client adds automatic metadata.
+describes exception fields before the client adds automatic fields.
 
 Use `sendException(error, customParams?)` to report a caught error. Add a
 custom parameter to record what the extension was doing.
@@ -72,7 +72,7 @@ support the same primitive values as `sendEvent`. To type-check them, pass a
 second type argument to `GoogleAnalyticsClient`, such as `{ operation: string }`.
 
 The client owns `description`, `stack`, `error_kind`, `fatal`, and the fields
-listed under [Automatic metadata](#automatic-metadata), including `debug_mode`.
+listed under [Automatic fields](#automatic-fields), including `debug_mode`.
 If a custom parameter uses one of those names, the client ignores it. The client
 omits `stack` when it has no extension frames and controls `debug_mode` through
 the `debug` option.
@@ -206,7 +206,7 @@ for the same lookup, and the client reuses a successful ID for its lifetime. If
 the provider fails or returns an invalid ID, waiting sends resolve to `false`
 and a later send can try again. The extension owns ID creation and persistence.
 
-## Automatic metadata
+## Automatic fields
 
 | Parameter              | Background worker | Extension document                         |
 | ---------------------- | ----------------- | ------------------------------------------ |
@@ -221,14 +221,21 @@ for events and exceptions. It is read once per logical send; retries reuse that
 value. If detection returns an empty value or throws, it is `'unknown'` and
 delivery continues normally.
 
-Events and exceptions include the browser UI language from
-`chrome.i18n.getUILanguage()` in GA4's top-level `device.language` field.
-Retries reuse the language captured for the original send.
+Events and exceptions use GA4's standard `device` fields for browser UI language,
+operating system, browser, and their versions when available. OS detection
+prefers Client Hints and falls back to the extension platform API for the name.
+On Windows, recognized version hints distinguish Windows 10 from Windows 11
+without reporting patch versions. Screen dimensions are sent from extension
+documents only.
+
+Unknown fields are omitted without blocking delivery. The raw user agent is used
+only as a local fallback for browser detection and is not included in the
+payload. Retries reuse the device fields captured for the original send.
 
 The document content group excludes query strings and fragments; for example,
 `/options/index.html`. Pathnames longer than 100 characters are truncated from the
 start, keeping the end of the path. Caller parameters cannot override
-module-owned metadata, including `debug_mode`. The fixed engagement value is a
+module-owned parameters, including `debug_mode`. The fixed engagement value is a
 minimal event value, not a measurement of time spent on a page. There are no
 automatic page views.
 
@@ -271,9 +278,10 @@ remaining alive. Worker termination or document closure may interrupt reporting
 without a result or callback. There are no keepalives, alarms, batching, or queues.
 
 `onError` receives an `AnalyticsFailure` with `category`, `attempts`, and an HTTP
-`status` when available. Categories are `clientId`, `metadata`, `storage`, `serialization`,
-`network`, `timeout`, `http`, and `preprocessing`. Preparation failures have zero
-attempts. Final transport failure notifies once; skipping alone does not notify.
+`status` when available. Categories are `clientId`, `contentGroup`, `extensionVersion`,
+`storage`, `serialization`, `network`, `timeout`, `http`, and `preprocessing`.
+Preparation failures have zero attempts. Final transport failure notifies once;
+skipping alone does not notify.
 Details exclude credentials, request URLs, payloads, and thrown values. Callback
 exceptions and rejections are contained, and transport failures are never reported
 as analytics events.

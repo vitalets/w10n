@@ -4,7 +4,8 @@
 export type AnalyticsFailure = {
   category:
     | 'clientId'
-    | 'metadata'
+    | 'contentGroup'
+    | 'extensionVersion'
     | 'storage'
     | 'serialization'
     | 'network'

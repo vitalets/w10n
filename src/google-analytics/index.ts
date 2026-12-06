@@ -1,6 +1,7 @@
 /**
  * Sends typed analytics events and exceptions through the GA4 Measurement Protocol.
  */
+import { collectDeviceInfo } from './device';
 import { ExceptionReporter } from './exceptions';
 import { resolveOptions, validateClientId } from './options';
 import { refreshSession } from './session';
@@ -22,9 +23,10 @@ export type { AnalyticsFailure, ExceptionEvent, GoogleAnalyticsOptions } from '.
 
 type SendContext = {
   clientId: string;
-  metadata: ReturnType<typeof getMetadata>;
-  userAgent: string;
-  language: string;
+  contentGroup: string;
+  extensionVersion: string;
+  timeZone: string;
+  device: Awaited<ReturnType<typeof collectDeviceInfo>>;
   sessionId: string;
 };
 
@@ -39,6 +41,7 @@ export class GoogleAnalyticsClient<
   #reporter: ExceptionReporter<ExceptionParams>;
   #sessionTail = Promise.resolve();
   #clientIdLookup?: Promise<string>;
+  #deviceInfoLookup?: ReturnType<typeof collectDeviceInfo>;
   #url: string;
 
   constructor(options: Configuration<Event>) {
@@ -98,11 +101,21 @@ export class GoogleAnalyticsClient<
   }
 
   /**
-   * Collects the browser metadata, client ID, and session needed for delivery.
+   * Gathers event context, device information, and identifiers for delivery.
    */
   async #prepareSendContext() {
-    const browserContext = this.#readBrowserContext();
-    if (!browserContext) return;
+    const contentGroup = getContentGroup();
+    if (contentGroup === undefined) {
+      this.#reportPreparationFailure('contentGroup');
+      return;
+    }
+    const extensionVersion = getExtensionVersion();
+    if (!extensionVersion) {
+      this.#reportPreparationFailure('extensionVersion');
+      return;
+    }
+    const timeZone = getTimeZone();
+    const deviceInfoLookup = this.#resolveDeviceInfo();
     const configuredId = this.#config.clientId;
     const clientId =
       typeof configuredId === 'string'
@@ -115,22 +128,8 @@ export class GoogleAnalyticsClient<
       this.#reportPreparationFailure('storage'),
     );
     if (sessionId === undefined) return;
-    return { ...browserContext, clientId, sessionId };
-  }
-
-  /**
-   * Reads browser metadata before preparing the client ID or session.
-   */
-  #readBrowserContext() {
-    try {
-      return {
-        metadata: getMetadata(),
-        userAgent: navigator.userAgent,
-        language: chrome.i18n.getUILanguage(),
-      };
-    } catch {
-      this.#reportPreparationFailure('metadata');
-    }
+    const device = await deviceInfoLookup;
+    return { contentGroup, extensionVersion, timeZone, device, clientId, sessionId };
   }
 
   /**
@@ -145,6 +144,18 @@ export class GoogleAnalyticsClient<
         throw error;
       });
     return this.#clientIdLookup;
+  }
+
+  /**
+   * Shares an in-flight device lookup while letting later sends refresh device fields.
+   */
+  #resolveDeviceInfo() {
+    this.#deviceInfoLookup ??= collectDeviceInfo()
+      .catch(() => undefined)
+      .finally(() => {
+        this.#deviceInfoLookup = undefined;
+      });
+    return this.#deviceInfoLookup;
   }
 
   /**
@@ -163,17 +174,30 @@ export class GoogleAnalyticsClient<
     const eventParams = { ...params };
     delete eventParams.debug_mode;
     return JSON.stringify({
+      // Standard GA4 field: https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag#client_id
       client_id: context.clientId,
-      user_agent: context.userAgent,
-      device: { language: context.language },
+      // Standard GA4 field: https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag#device_information
+      device: context.device,
+      // Standard GA4 field: https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag#events
       events: [
         {
+          // Standard GA4 field: https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag#eventsname
           name,
+          // Standard GA4 container: https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag#eventsparams
           params: {
+            // Caller-provided parameters can be standard or custom, depending on the event.
             ...eventParams,
-            ...context.metadata,
+            // Standard GA4 parameter: https://support.google.com/analytics/answer/11523339
+            content_group: context.contentGroup,
+            // Custom parameter for the installed extension version.
+            extension_version: context.extensionVersion,
+            // Custom parameter for the runtime's IANA time zone.
+            time_zone: context.timeZone,
+            // Standard GA4 parameter: https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag#session_id
             session_id: context.sessionId,
+            // Standard GA4 parameter: https://developers.google.com/analytics/devguides/collection/protocol/ga4/reference?client_type=gtag#engagement_time_msec
             engagement_time_msec: 100,
+            // Standard GA4 parameter: https://developers.google.com/analytics/devguides/collection/protocol/ga4/verify-implementation?client_type=gtag#check_debugview
             ...(this.#config.debug ? { debug_mode: true } : {}),
           },
         },
@@ -211,15 +235,11 @@ function getCollectionUrl(config: GoogleAnalyticsOptions) {
 }
 
 /**
- * Captures extension-owned context metadata at the start of a logical send.
+ * Classifies the extension context by background worker or document path.
  */
-function getMetadata() {
-  const isBackground = typeof document === 'undefined';
-  return {
-    content_group: isBackground ? 'background' : location.pathname.slice(-100),
-    extension_version: chrome.runtime.getManifest().version,
-    time_zone: getTimeZone(),
-  };
+function getContentGroup() {
+  if (typeof document === 'undefined') return 'background';
+  return globalThis.location?.pathname?.slice(-100);
 }
 
 /**
@@ -230,6 +250,17 @@ function getTimeZone() {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'unknown';
   } catch {
     return 'unknown';
+  }
+}
+
+/**
+ * Reads the installed extension version from its manifest.
+ */
+function getExtensionVersion() {
+  try {
+    return chrome.runtime.getManifest().version;
+  } catch {
+    return undefined;
   }
 }
 
