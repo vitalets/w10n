@@ -2,28 +2,12 @@
 
 Type-check Chrome localization calls against your extension's default locale catalog.
 
-## Translate a string
+## Set up the i18n wrapper
 
-Import the default locale catalog as a type when creating the translator. This
-example assumes that `src/i18n.ts` sits one level below `_locales/` and that the
-default catalog defines a plain message named `optionsTitle`.
-
-```ts
-import type defaultMessages from '../_locales/en/messages.json';
-import { createI18n } from './w10n/i18n';
-
-export const { t, getUILanguage } = createI18n<typeof defaultMessages>();
-```
-
-`t()` accepts names from the default catalog. For a message that declares
-`placeholders`, pass a string or an array of strings for its substitutions.
-Chrome resolves the active locale and fallback during regular extension use.
-
-## Enable development previews for every page that imports i18n
-
-Define the preview once in your app's `src/i18n.ts` wrapper. Top-level
-`await` lets importing pages wait for the preview locale before rendering.
-If a catalog fails to load, the page still renders using Chrome's locale.
+Create `src/i18n.ts` with your default locale catalog and enable locale preview
+in development. Top-level `await` lets importing pages wait for the preview
+locale before rendering. If a catalog fails to load, the page still renders
+using Chrome's locale.
 
 ```ts
 import type defaultMessages from '../_locales/en/messages.json';
@@ -44,7 +28,10 @@ if (import.meta.env.MODE === 'development') {
 export { t, getUILanguage };
 ```
 
-Page entry points import from the app wrapper as usual:
+## Translate a string
+
+Page entry points import from the wrapper. This example uses a plain message
+named `optionsTitle` from the default catalog.
 
 ```ts
 import { getUILanguage, t } from './i18n';
@@ -52,6 +39,12 @@ import { getUILanguage, t } from './i18n';
 document.documentElement.lang = getUILanguage();
 document.title = t('optionsTitle');
 ```
+
+`t()` accepts names from the default catalog. For a message that declares
+`placeholders`, pass a string or an array of strings for its substitutions.
+Chrome resolves the active locale and fallback during regular extension use.
+
+## Locale preview
 
 With another build tool, use your project's development flag and a build target
 that supports top-level await.
