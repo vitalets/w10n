@@ -17,6 +17,7 @@ modified, and maintained locally by AI agents.
 - [Debug Context Menu](src/debug-context-menu/README.md) — run debug commands from the extension toolbar.
 - [Migration](src/migration/README.md) — run upgrade steps in order, even across skipped releases.
 - [Alarms](src/alarms/README.md) — register alarms without resetting existing schedules.
+- [I18n](src/i18n/README.md) — type-check Chrome localization calls and preview locales.
 
 ## Example extension
 

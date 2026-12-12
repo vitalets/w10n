@@ -1,0 +1,10 @@
+{
+  "optionsPageTitle": { "message": "w10n example options" },
+  "optionsHeading": { "message": "Options" },
+  "optionLabel": { "message": "Example option" },
+  "optionLoading": { "message": "Loading…" },
+  "optionLoadError": { "message": "Could not load the option. Reload this page to try again." },
+  "optionSaving": { "message": "Saving…" },
+  "optionSaved": { "message": "Saved." },
+  "optionSaveError": { "message": "Could not save the option. Please try again." }
+}

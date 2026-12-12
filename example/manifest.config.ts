@@ -6,6 +6,7 @@ import { defineManifest } from '@crxjs/vite-plugin';
 export default defineManifest({
   manifest_version: 3,
   name: 'w10n example',
+  default_locale: 'en',
   version: '0.0.1',
   minimum_chrome_version: '123',
   permissions: ['storage', 'contextMenus'],

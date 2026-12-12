@@ -35,6 +35,10 @@ Load `example/dist/dev/` as an unpacked extension and keep the development serve
 running. When switching between development and production, load the corresponding
 output directory in `chrome://extensions`.
 
+On the options page, press **L** to cycle between English and Latin American
+Spanish. The page reloads with a URL such as `?locale=es-419`. Remove the query
+parameter to return to Chrome's locale.
+
 Other commands, run from `example/`:
 
 ```sh
@@ -80,6 +84,7 @@ Upgrade steps live in `src/background/migrations/`.
 | Context Menu     | Registers an **Open options** context-menu item when right-clicking the extension action. |
 | Migration        | Converts a stored string to an array of strings on upgrade.                               |
 | Google Analytics | Optionally reports context-menu options openings and background exceptions.               |
+| I18n             | Localizes the options page and previews locales in development.                           |
 
 Logging defaults to enabled through the Vite configuration. The logger still
 honors an existing `loggingEnabled` preference in extension local storage.

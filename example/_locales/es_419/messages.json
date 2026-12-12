@@ -1,0 +1,10 @@
+{
+  "optionsPageTitle": { "message": "Opciones del ejemplo de w10n" },
+  "optionsHeading": { "message": "Opciones" },
+  "optionLabel": { "message": "Opción de ejemplo" },
+  "optionLoading": { "message": "Cargando…" },
+  "optionLoadError": { "message": "No se pudo cargar la opción. Vuelve a cargar esta página." },
+  "optionSaving": { "message": "Guardando…" },
+  "optionSaved": { "message": "Guardado." },
+  "optionSaveError": { "message": "No se pudo guardar la opción. Inténtalo de nuevo." }
+}

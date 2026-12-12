@@ -1,6 +1,7 @@
 /**
- * Loads and saves the example's single boolean option through a storage item.
+ * Localizes the options page and persists its boolean option through a storage item.
  */
+import { getUILanguage, t } from '../i18n';
 import { logger } from '../w10n/logger';
 import { storage } from '../w10n/storage';
 
@@ -15,6 +16,8 @@ void initOptions();
  * Enables editing after the persisted option has loaded successfully.
  */
 async function initOptions() {
+  localizeOptions();
+
   try {
     savedValue = await exampleOption.get();
     checkbox.checked = savedValue;
@@ -23,9 +26,20 @@ async function initOptions() {
     status.textContent = '';
     logger.info('Options opened');
   } catch (error) {
-    status.textContent = 'Could not load the option. Reload this page to try again.';
+    status.textContent = t('optionLoadError');
     logger.error('Could not load the option', error);
   }
+}
+
+/**
+ * Renders the options page text for the active locale.
+ */
+function localizeOptions() {
+  document.documentElement.lang = getUILanguage();
+  document.title = t('optionsPageTitle');
+  document.querySelector('h1')!.textContent = t('optionsHeading');
+  document.querySelector('#optionLabel')!.textContent = t('optionLabel');
+  status.textContent = t('optionLoading');
 }
 
 /**
@@ -34,14 +48,14 @@ async function initOptions() {
 async function saveOption() {
   const nextValue = checkbox.checked;
   checkbox.disabled = true;
-  status.textContent = 'Saving…';
+  status.textContent = t('optionSaving');
   try {
     savedValue = await exampleOption.set(() => nextValue);
-    status.textContent = 'Saved.';
+    status.textContent = t('optionSaved');
     logger.info('Example option changed', savedValue);
   } catch (error) {
     checkbox.checked = savedValue;
-    status.textContent = 'Could not save the option. Please try again.';
+    status.textContent = t('optionSaveError');
     logger.error('Could not save the option', error);
   } finally {
     checkbox.disabled = false;
