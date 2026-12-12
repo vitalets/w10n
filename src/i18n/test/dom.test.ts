@@ -48,6 +48,17 @@ test('localizes attributes on elements without text markers', () => {
   expect(input.getAttribute('placeholder')).toBe('Bar');
 });
 
+test('localizes a single element before insertion', () => {
+  stubChrome();
+  const button = createElement({ 'data-i18n': 'label', 'data-i18n-title': 'tip' });
+  const { localizeElement } = createI18n();
+
+  localizeElement(button as unknown as Element);
+
+  expect(button.textContent).toBe('Foo');
+  expect(button.getAttribute('title')).toBe('Bar');
+});
+
 test('uses message keys when translations are missing', () => {
   stubChrome();
   const button = createElement({ 'data-i18n': 'foo', 'data-i18n-title': 'bar' });

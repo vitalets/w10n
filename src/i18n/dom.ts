@@ -1,5 +1,5 @@
 /**
- * Applies declarative localization to text and attributes in a document.
+ * Applies declarative localization to text and attributes on DOM elements.
  */
 
 /**
@@ -29,14 +29,14 @@ export function applyDocumentTranslations(
   getMessage: (key: string) => string,
 ) {
   const elements = targetDocument.querySelectorAll(LOCALIZATION_SELECTOR);
-  elements.forEach((element) => localizeElement(element, getMessage));
+  elements.forEach((element) => applyElementTranslations(element, getMessage));
   targetDocument.documentElement.lang = language;
 }
 
 /**
  * Applies an element's translations while preserving its markers.
  */
-function localizeElement(element: Element, getMessage: (key: string) => string) {
+export function applyElementTranslations(element: Element, getMessage: (key: string) => string) {
   const text = getMarkedMessage(element, TEXT_MARKER, getMessage);
   if (text) element.textContent = text;
 

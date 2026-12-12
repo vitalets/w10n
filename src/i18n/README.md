@@ -14,7 +14,7 @@ using Chrome's locale.
 import type defaultMessages from '../_locales/en/messages.json';
 import { createI18n } from './w10n/i18n';
 
-const { t, getUILanguage, enableLocalePreview, localizeDocument } =
+const { t, getUILanguage, enableLocalePreview, localizeDocument, localizeElement } =
   createI18n<typeof defaultMessages>();
 
 if (import.meta.env.MODE === 'development') {
@@ -27,7 +27,7 @@ if (import.meta.env.MODE === 'development') {
   }
 }
 
-export { t, getUILanguage, localizeDocument };
+export { t, getUILanguage, localizeDocument, localizeElement };
 ```
 
 ## Localize a page
@@ -61,7 +61,21 @@ skips empty markers and uses the key when a message is missing.
 
 `data-i18n` replaces all child content with plain text. Put it on an element
 whose children can be replaced. Use HTML markers for messages without
-substitutions, and call `t()` for dynamic content and messages with substitutions.
+substitutions, and call `t()` for dynamic text and messages with substitutions.
+
+## Localize one element
+
+Use `localizeElement(element)` to apply the markers on a single element,
+including before inserting it into the page.
+
+```ts
+import { localizeElement } from './i18n';
+
+const button = document.createElement('button');
+button.setAttribute('data-i18n', 'saveButtonText');
+localizeElement(button);
+document.body.append(button);
+```
 
 ## Translate a string
 

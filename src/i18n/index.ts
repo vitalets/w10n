@@ -1,9 +1,9 @@
 /**
- * Provides typed Chrome localization, document localization, and development locale previews.
+ * Provides typed Chrome localization, declarative DOM localization, and development locale previews.
  */
 
 import { getPreviewMessage, type Catalog, type Preview, type Substitutions } from './chrome-i18n';
-import { applyDocumentTranslations } from './dom';
+import { applyDocumentTranslations, applyElementTranslations } from './dom';
 import { setupLocalePreview } from './locale-preview';
 
 type MessageName<Messages> = Extract<keyof Messages, string>;
@@ -42,6 +42,13 @@ export function createI18n<Messages extends Catalog>() {
   }
 
   /**
+   * Localizes the text and attributes declared on a single element.
+   */
+  function localizeElement(element: Element) {
+    applyElementTranslations(element, getMessage);
+  }
+
+  /**
    * Applies the URL's preview locale and enables cycling with the L shortcut.
    */
   async function enableLocalePreview(locales: readonly string[]) {
@@ -64,5 +71,5 @@ export function createI18n<Messages extends Catalog>() {
     return getPreviewMessage(preview, name, substitutions);
   }
 
-  return { t, getUILanguage, enableLocalePreview, localizeDocument };
+  return { t, getUILanguage, enableLocalePreview, localizeDocument, localizeElement };
 }
