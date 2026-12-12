@@ -2,7 +2,7 @@
  * Selects development locales from the page URL and cycles them with the L shortcut.
  */
 
-import { loadPreview } from './chrome-i18n';
+import { loadPreviewMessages } from './chrome-i18n';
 
 /**
  * Query parameter that selects a locale on a development page.
@@ -13,24 +13,56 @@ const LOCALE_PARAM = 'locale';
  * Selects a locale for this page and registers its keyboard shortcut.
  */
 export async function setupLocalePreview(
-  localeDirectories: readonly string[],
+  source: readonly string[] | Record<string, unknown>,
   signal: AbortSignal,
 ) {
-  const directories = new Map(
-    localeDirectories.map((directory) => [normalizeLocale(directory), directory]),
-  );
+  const messagesByLocale = getMessagesByLocale(source);
+  const locales = [...messagesByLocale.keys()];
+  if (!locales.length) return;
+
   const url = new URL(window.location.href);
-  const locale = normalizeLocale(url.searchParams.get(LOCALE_PARAM) ?? '');
-  const directory = directories.get(locale);
-  const preview = directory ? await loadPreview(locale, directory) : undefined;
+  const locale = findPreviewLocale(locales, url.searchParams.get(LOCALE_PARAM) ?? '');
+  const preview = locale
+    ? {
+        locale: normalizeLocale(locale),
+        messages: await loadPreviewMessages(locale, messagesByLocale),
+      }
+    : undefined;
   if (signal.aborted) return;
 
-  const locales = [...directories.keys()];
+  const previewLocales = [...new Set(locales.map(normalizeLocale))];
   const currentLocale = preview?.locale ?? chrome.i18n.getUILanguage();
-  document.addEventListener('keydown', (event) => cycleLocale(event, locales, currentLocale), {
-    signal,
-  });
+  document.addEventListener(
+    'keydown',
+    (event) => cycleLocale(event, previewLocales, currentLocale),
+    { signal },
+  );
   return preview;
+}
+
+/**
+ * Indexes provided messages or references to packaged messages by locale.
+ */
+function getMessagesByLocale(source: readonly string[] | Record<string, unknown>) {
+  const messagesByLocale = new Map<string, unknown>();
+  if (Array.isArray(source)) {
+    for (const locale of source) messagesByLocale.set(locale, undefined);
+    return messagesByLocale;
+  }
+
+  for (const [path, messages] of Object.entries(source)) {
+    const locale = getLocaleFromPath(path);
+    if (locale) messagesByLocale.set(locale, messages);
+  }
+  return messagesByLocale;
+}
+
+/**
+ * Finds the last configured locale that matches the requested locale.
+ */
+function findPreviewLocale(locales: string[], requestedLocale: string) {
+  const normalizedLocale = normalizeLocale(requestedLocale);
+  return [...locales].reverse().find((locale) => normalizeLocale(locale) === normalizedLocale);
 }
 
 /**
@@ -69,6 +101,13 @@ function isEditable(target: EventTarget) {
     target instanceof HTMLElement &&
     (target.isContentEditable || Boolean(target.closest('input, textarea, select')))
   );
+}
+
+/**
+ * Reads the locale from a messages.json path.
+ */
+function getLocaleFromPath(path: string) {
+  return path.match(/(?:^|\/)_locales\/([^/]+)\/messages\.json$/)?.[1];
 }
 
 /**

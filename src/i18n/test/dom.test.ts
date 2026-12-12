@@ -136,13 +136,13 @@ function stubChrome() {
 }
 
 /**
- * Selects a preview locale and serves its catalog.
+ * Selects a preview locale and serves its messages.
  */
-function stubPreview(locale: string, catalog: Record<string, { message: string }>) {
+function stubPreview(locale: string, messages: Record<string, { message: string }>) {
   vi.stubGlobal('window', {
     location: { href: `chrome-extension://example/options.html?locale=${locale}` },
   });
-  vi.stubGlobal('fetch', async () => Response.json(catalog));
+  vi.stubGlobal('fetch', async () => Response.json(messages));
 }
 
 /**

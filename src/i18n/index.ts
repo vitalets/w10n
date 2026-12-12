@@ -2,7 +2,12 @@
  * Provides typed Chrome localization, declarative DOM localization, and development locale previews.
  */
 
-import { getPreviewMessage, type Catalog, type Preview, type Substitutions } from './chrome-i18n';
+import {
+  getPreviewMessage,
+  type LocaleMessages,
+  type Preview,
+  type Substitutions,
+} from './chrome-i18n';
 import { applyDocumentTranslations, applyElementTranslations } from './dom';
 import { setupLocalePreview } from './locale-preview';
 
@@ -14,9 +19,9 @@ type MessageArguments<Messages> = {
 }[MessageName<Messages>];
 
 /**
- * Creates a translator typed from the extension's default locale catalog.
+ * Creates a translator typed from the extension's default locale messages.
  */
-export function createI18n<Messages extends Catalog>() {
+export function createI18n<Messages extends LocaleMessages>() {
   let preview: Preview | undefined;
   let previewSetup = new AbortController();
 
@@ -49,12 +54,12 @@ export function createI18n<Messages extends Catalog>() {
   }
 
   /**
-   * Applies the URL's preview locale and enables cycling with the L shortcut.
+   * Enables previews from a list of locales or a glob result for locale messages.
    */
-  async function enableLocalePreview(locales: readonly string[]) {
+  async function enableLocalePreview(locales: readonly string[] | Record<string, unknown>) {
     previewSetup.abort();
     preview = undefined;
-    if (typeof window === 'undefined' || !locales.length) return;
+    if (typeof window === 'undefined') return;
 
     previewSetup = new AbortController();
     const { signal } = previewSetup;
@@ -63,7 +68,7 @@ export function createI18n<Messages extends Catalog>() {
   }
 
   /**
-   * Looks up a message in Chrome or the active preview catalogs.
+   * Looks up a message in Chrome or the current preview.
    */
   function getMessage(name: string, substitutions?: Substitutions) {
     if (!preview) return chrome.i18n.getMessage(name, substitutions);
