@@ -19,7 +19,7 @@ if (import.meta.env.MODE === 'development') {
   try {
     // Keep this list in sync with _locales/, or use your bundler to discover the
     // locale directories at build time, for example with Vite's import.meta.glob().
-    await enableLocalePreview(['en', 'es_419']);
+    await enableLocalePreview(['en', 'zh_CN']);
   } catch (error) {
     console.error('Could not preview the locale', error);
   }
@@ -51,14 +51,15 @@ that supports top-level await.
 
 The array defines the order in which the preview cycles through locales. In Vite,
 you can discover the directories with `import.meta.glob('/_locales/*/messages.json')`.
-Use the directory name from each result key, such as `es_419` from
-`/_locales/es_419/messages.json`, to build the list passed to
-`enableLocalePreview()`. [Vite glob imports](https://vite.dev/guide/features.html#glob-import)
+Pass the catalog directory names to `enableLocalePreview()`, keeping underscores
+such as in `zh_CN` for Simplified Chinese (`/_locales/zh_CN/messages.json`).
+[Vite glob imports](https://vite.dev/guide/features.html#glob-import)
 
 Press **L** on the page to advance to the next locale. The page reloads, preserving
 its other query parameters and fragment. You can also open a specific preview
-directly with a query such as `?locale=es-419`. Remove `locale` to return to Chrome's
-locale. The shortcut ignores repeats, Alt/Ctrl/Meta shortcuts, and editable fields.
+directly with either `?locale=zh-CN` or `?locale=zh_CN`. Remove `locale` to return
+to Chrome's locale. The shortcut ignores repeats, Alt/Ctrl/Meta shortcuts, and
+editable fields.
 
 ## Requirements and behavior
 

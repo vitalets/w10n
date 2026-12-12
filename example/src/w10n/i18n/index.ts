@@ -29,10 +29,10 @@ export function createI18n<Messages extends Catalog>() {
   }
 
   /**
-   * Returns the UI language used by this translator.
+   * Returns the locale used by this translator.
    */
   function getUILanguage() {
-    return preview?.language ?? chrome.i18n.getUILanguage();
+    return preview?.locale ?? chrome.i18n.getUILanguage();
   }
 
   /**

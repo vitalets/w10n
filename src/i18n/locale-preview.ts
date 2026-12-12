@@ -12,17 +12,22 @@ const LOCALE_PARAM = 'locale';
 /**
  * Selects a locale for this page and registers its keyboard shortcut.
  */
-export async function setupLocalePreview(locales: readonly string[], signal: AbortSignal) {
-  const directories = new Map(locales.map((locale) => [toLanguageTag(locale), locale]));
+export async function setupLocalePreview(
+  localeDirectories: readonly string[],
+  signal: AbortSignal,
+) {
+  const directories = new Map(
+    localeDirectories.map((directory) => [normalizeLocale(directory), directory]),
+  );
   const url = new URL(window.location.href);
-  const language = url.searchParams.get(LOCALE_PARAM) ?? '';
-  const directory = directories.get(language);
-  const preview = directory ? await loadPreview(language, directory) : undefined;
+  const locale = normalizeLocale(url.searchParams.get(LOCALE_PARAM) ?? '');
+  const directory = directories.get(locale);
+  const preview = directory ? await loadPreview(locale, directory) : undefined;
   if (signal.aborted) return;
 
-  const languages = [...directories.keys()];
-  const currentLanguage = preview?.language ?? chrome.i18n.getUILanguage();
-  document.addEventListener('keydown', (event) => cycleLocale(event, languages, currentLanguage), {
+  const locales = [...directories.keys()];
+  const currentLocale = preview?.locale ?? chrome.i18n.getUILanguage();
+  document.addEventListener('keydown', (event) => cycleLocale(event, locales, currentLocale), {
     signal,
   });
   return preview;
@@ -31,19 +36,19 @@ export async function setupLocalePreview(locales: readonly string[], signal: Abo
 /**
  * Reloads the page with the next preview locale when L is pressed.
  */
-function cycleLocale(event: KeyboardEvent, languages: string[], currentLanguage: string) {
+function cycleLocale(event: KeyboardEvent, locales: string[], currentLocale: string) {
   if (!isLocaleShortcut(event)) return;
 
-  const current = toLanguageTag(currentLanguage).toLowerCase();
-  const base = current.split('-')[0];
-  const exactIndex = languages.findIndex((language) => language.toLowerCase() === current);
+  const normalizedLocale = normalizeLocale(currentLocale).toLowerCase();
+  const baseLocale = normalizedLocale.split('-')[0];
+  const exactIndex = locales.findIndex((locale) => locale.toLowerCase() === normalizedLocale);
   const index =
     exactIndex >= 0
       ? exactIndex
-      : languages.findIndex((language) => language.toLowerCase().split('-')[0] === base);
+      : locales.findIndex((locale) => locale.toLowerCase().split('-')[0] === baseLocale);
 
   const url = new URL(window.location.href);
-  url.searchParams.set(LOCALE_PARAM, languages[(index + 1) % languages.length]);
+  url.searchParams.set(LOCALE_PARAM, locales[(index + 1) % locales.length]);
   window.location.replace(url.href);
 }
 
@@ -67,8 +72,8 @@ function isEditable(target: EventTarget) {
 }
 
 /**
- * Converts a Chrome locale directory to a language tag for the page URL.
+ * Converts a locale to its hyphenated form.
  */
-function toLanguageTag(locale: string) {
+function normalizeLocale(locale: string) {
   return locale.replaceAll('_', '-');
 }

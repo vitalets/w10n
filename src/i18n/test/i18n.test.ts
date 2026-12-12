@@ -25,9 +25,9 @@ test('uses Chrome localization without a preview', () => {
   expect(getUILanguage()).toBe('en');
 });
 
-test('previews the selected locale with the manifest fallback', async () => {
+test.each(['es-419', 'es_419'])('previews the selected locale (%s)', async (locale) => {
   stubChrome('en', 'fr');
-  stubPage(`${optionsUrl}?locale=es-419`);
+  stubPage(`${optionsUrl}?locale=${locale}`);
   stubCatalogs({
     es_419: { label: { message: 'Bar' } },
     fr: {
@@ -83,7 +83,7 @@ test('keeps the most recently enabled locale preview', async () => {
   expect(t('label')).toBe('Foo');
 });
 
-test('cycles from Chrome’s language and preserves the page URL', async () => {
+test('cycles from Chrome’s locale and preserves the page URL', async () => {
   stubChrome('en-US');
   const { openPage } = stubPage(`${optionsUrl}?view=all#details`);
   const { enableLocalePreview } = createI18n<Messages>();
@@ -139,10 +139,10 @@ void checkMessageTypes;
 /**
  * Provides the configured browser locale and packaged extension URL.
  */
-function stubChrome(uiLanguage: string, defaultLocale = 'en') {
+function stubChrome(uiLocale: string, defaultLocale = 'en') {
   vi.stubGlobal('chrome', {
     i18n: {
-      getUILanguage: () => uiLanguage,
+      getUILanguage: () => uiLocale,
       getMessage: (name: string, substitutions?: string[]) =>
         name === 'label' ? 'Foo' : substitutions?.join(', '),
     },

@@ -9,19 +9,19 @@ type MessageEntry = {
 export type Catalog = Record<string, MessageEntry>;
 export type Substitutions = string | string[];
 export type Preview = {
-  language: string;
+  locale: string;
   catalogs: ReadonlyMap<string, MessageEntry>[];
 };
 
 /**
  * Loads the chosen locale and the manifest's fallback catalog.
  */
-export async function loadPreview(language: string, directory: string) {
+export async function loadPreview(locale: string, directory: string) {
   const defaultLocale = chrome.runtime.getManifest().default_locale;
   const directories =
     defaultLocale && defaultLocale !== directory ? [directory, defaultLocale] : [directory];
   const catalogs = await Promise.all(directories.map(loadCatalog));
-  return { language, catalogs };
+  return { locale, catalogs };
 }
 
 /**
