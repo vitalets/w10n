@@ -3,27 +3,6 @@
 A console-compatible logger that always prints errors and controls other logging
 through a preference in `chrome.storage.local`, with a build-time default.
 
-## Usage
-
-Import the logger and use its console-compatible `log`, `info`, `warn`, and `error` methods immediately:
-
-```ts
-import { logger } from './w10n/logger';
-
-logger.log('Extension started');
-```
-
-## Change the logging setting
-
-To change and persist the setting for `log`, `info`, and `warn` immediately, use
-`setLoggingEnabled()`. Errors remain visible when logging is disabled:
-
-```ts
-import { setLoggingEnabled } from './w10n/logger';
-
-await setLoggingEnabled(true);
-```
-
 ## Install or update with agent
 
 Give your agent the prompt:
@@ -43,6 +22,27 @@ https://github.com/vitalets/w10n/tree/main/src/logger.
    Merge compatible upstream changes while preserving local customizations.
    If you find a conflict or breaking change, explain the impact
    and ask me how to proceed before making changes.
+```
+
+## Usage
+
+Import the logger and use its console-compatible `log`, `info`, `warn`, and `error` methods immediately:
+
+```ts
+import { logger } from './w10n/logger';
+
+logger.log('Extension started');
+```
+
+## Change the logging setting
+
+To change and persist the setting for `log`, `info`, and `warn` immediately, use
+`setLoggingEnabled()`. Errors remain visible when logging is disabled:
+
+```ts
+import { setLoggingEnabled } from './w10n/logger';
+
+await setLoggingEnabled(true);
 ```
 
 ## Permissions

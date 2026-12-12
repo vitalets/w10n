@@ -3,6 +3,31 @@
 Localize extension pages with HTML markers and type-check message lookups against your
 extension's default locale messages.
 
+## Install or update with agent
+
+Give your agent the prompt:
+
+```text
+Incorporate the `i18n` module into the current project using the source at:
+https://github.com/vitalets/w10n/tree/main/src/i18n.
+
+1. Check whether the project already contains the module.
+   Look under `src/w10n/` first.
+2. Read the upstream module's README for usage examples and guidance.
+   Follow relative imports and re-exports from the upstream `index.ts`
+   to identify the required TypeScript files. Skip `test/`.
+3. If the module is missing, copy those files into `src/w10n/i18n/`
+   relative to the project root, preserving paths within the module.
+4. If the module is already present, compare the upstream and local
+   files and check how the project uses the module. Merge compatible
+   changes while preserving local customizations. Ask before making
+   a breaking change or resolving a conflict.
+5. Use the extension's default locale messages to type translations. Enable
+   the preview in the app's shared i18n wrapper in development.
+   Import the wrapper from each extension page that uses translations.
+   Use HTML markers and call localizeDocument() for static page content.
+```
+
 ## Set up the i18n wrapper
 
 Create `src/i18n.ts` with your default locale messages and enable locale preview
@@ -131,28 +156,3 @@ and fetches the packaged `messages.json` when needed. An absent or unknown `loca
 uses Chrome. If the messages fail to load, setup rejects and the translator uses
 Chrome. Call preview setup on extension pages. The translator itself also works
 in a service worker.
-
-## Install or update with agent
-
-Give your agent the prompt:
-
-```text
-Incorporate the `i18n` module into the current project using the source at:
-https://github.com/vitalets/w10n/tree/main/src/i18n.
-
-1. Check whether the project already contains the module.
-   Look under `src/w10n/` first.
-2. Read the upstream module's README for usage examples and guidance.
-   Follow relative imports and re-exports from the upstream `index.ts`
-   to identify the required TypeScript files. Skip `test/`.
-3. If the module is missing, copy those files into `src/w10n/i18n/`
-   relative to the project root, preserving paths within the module.
-4. If the module is already present, compare the upstream and local
-   files and check how the project uses the module. Merge compatible
-   changes while preserving local customizations. Ask before making
-   a breaking change or resolving a conflict.
-5. Use the extension's default locale messages to type translations. Enable
-   the preview in the app's shared i18n wrapper in development.
-   Import the wrapper from each extension page that uses translations.
-   Use HTML markers and call localizeDocument() for static page content.
-```

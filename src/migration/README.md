@@ -3,6 +3,27 @@
 Run extension upgrade steps in release order, including releases skipped during an
 upgrade. Calls without a previous version are skipped.
 
+## Install or update with agent
+
+Give your agent the prompt:
+
+```text
+Incorporate the `migration` module into the current project using the source at:
+https://github.com/vitalets/w10n/tree/main/src/migration.
+
+1. Check whether the project already contains the module. Look under `src/w10n/` first.
+2. Read the upstream module’s `README.md` for usage examples and guidance.
+   Starting from the upstream `index.ts`, recursively follow relative imports
+   and re-exports to identify the required TypeScript files. Skip `test/`.
+3. If the module is missing, copy those files into `src/w10n/<module>/`
+   relative to the project root, preserving their paths within the module.
+4. If the module is already present, compare the upstream and local files
+   and check how the project uses the module.
+   Merge compatible upstream changes while preserving local customizations.
+   If you find a conflict or breaking change, explain the impact
+   and ask me how to proceed before making changes.
+```
+
 ## Define a migration
 
 Export each migration from a consumer-owned module, such as `migrations/release-2-1.ts`:
@@ -57,27 +78,6 @@ Listing order does not determine order across different targets. If your app
 already has an installation handler, call and await `migrate()` there before
 rebuilding dependent state. Use one lifecycle owner. Awaiting the runner in one
 handler does not block other listeners, extension contexts, or independent startup work.
-
-## Install or update with agent
-
-Give your agent the prompt:
-
-```text
-Incorporate the `migration` module into the current project using the source at:
-https://github.com/vitalets/w10n/tree/main/src/migration.
-
-1. Check whether the project already contains the module. Look under `src/w10n/` first.
-2. Read the upstream module’s `README.md` for usage examples and guidance.
-   Starting from the upstream `index.ts`, recursively follow relative imports
-   and re-exports to identify the required TypeScript files. Skip `test/`.
-3. If the module is missing, copy those files into `src/w10n/<module>/`
-   relative to the project root, preserving their paths within the module.
-4. If the module is already present, compare the upstream and local files
-   and check how the project uses the module.
-   Merge compatible upstream changes while preserving local customizations.
-   If you find a conflict or breaking change, explain the impact
-   and ask me how to proceed before making changes.
-```
 
 ## Permissions
 
