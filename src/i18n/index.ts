@@ -1,8 +1,9 @@
 /**
- * Provides typed Chrome localization and locale previews for development pages.
+ * Provides typed Chrome localization, document localization, and development locale previews.
  */
 
 import { getPreviewMessage, type Catalog, type Preview, type Substitutions } from './chrome-i18n';
+import { applyDocumentTranslations } from './dom';
 import { setupLocalePreview } from './locale-preview';
 
 type MessageName<Messages> = Extract<keyof Messages, string>;
@@ -23,9 +24,7 @@ export function createI18n<Messages extends Catalog>() {
    * Looks up a localized message with any required substitutions.
    */
   function t(...[name, substitutions]: MessageArguments<Messages>) {
-    if (!preview) return chrome.i18n.getMessage(name, substitutions);
-
-    return getPreviewMessage(preview, name, substitutions);
+    return getMessage(name, substitutions);
   }
 
   /**
@@ -33,6 +32,13 @@ export function createI18n<Messages extends Catalog>() {
    */
   function getUILanguage() {
     return preview?.locale ?? chrome.i18n.getUILanguage();
+  }
+
+  /**
+   * Localizes marked elements in the given document or current page.
+   */
+  function localizeDocument(targetDocument = document) {
+    applyDocumentTranslations(targetDocument, getUILanguage(), getMessage);
   }
 
   /**
@@ -49,5 +55,14 @@ export function createI18n<Messages extends Catalog>() {
     if (!signal.aborted) preview = selectedPreview;
   }
 
-  return { t, getUILanguage, enableLocalePreview };
+  /**
+   * Looks up a message in Chrome or the active preview catalogs.
+   */
+  function getMessage(name: string, substitutions?: Substitutions) {
+    if (!preview) return chrome.i18n.getMessage(name, substitutions);
+
+    return getPreviewMessage(preview, name, substitutions);
+  }
+
+  return { t, getUILanguage, enableLocalePreview, localizeDocument };
 }

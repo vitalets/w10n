@@ -1,6 +1,7 @@
 # I18n
 
-Type-check Chrome localization calls against your extension's default locale catalog.
+Localize extension pages with HTML markers and type-check message lookups against your
+extension's default locale catalog.
 
 ## Set up the i18n wrapper
 
@@ -13,7 +14,8 @@ using Chrome's locale.
 import type defaultMessages from '../_locales/en/messages.json';
 import { createI18n } from './w10n/i18n';
 
-const { t, getUILanguage, enableLocalePreview } = createI18n<typeof defaultMessages>();
+const { t, getUILanguage, enableLocalePreview, localizeDocument } =
+  createI18n<typeof defaultMessages>();
 
 if (import.meta.env.MODE === 'development') {
   try {
@@ -25,19 +27,52 @@ if (import.meta.env.MODE === 'development') {
   }
 }
 
-export { t, getUILanguage };
+export { t, getUILanguage, localizeDocument };
 ```
+
+## Localize a page
+
+Use `data-i18n` for element text and `data-i18n-<attribute>` for attributes.
+The supported attributes are `aria-label`, `alt`, `placeholder`, and `title`.
+Each marker takes a message key from your locale catalog. To support another
+attribute, add its name to `TRANSLATABLE_ATTRIBUTES` in your copy of `dom.ts`.
+
+```html
+<button
+  data-i18n="saveButtonText"
+  data-i18n-aria-label="saveButtonLabel"
+  data-i18n-title="saveButtonTitle"
+></button>
+```
+
+Call `localizeDocument()` in the page entry point once the markup is available.
+Importing the shared wrapper waits for its preview setup to finish.
+
+```ts
+import { localizeDocument } from './i18n';
+
+localizeDocument();
+```
+
+The method defaults to the current document and sets the root element's `lang`
+to the active locale. Pass a `Document` to localize it explicitly. Markers stay in
+place so you can call the method again after the locale changes. The method
+skips empty markers and uses the key when a message is missing.
+
+`data-i18n` replaces all child content with plain text. Put it on an element
+whose children can be replaced. Use HTML markers for messages without
+substitutions, and call `t()` for dynamic content and messages with substitutions.
 
 ## Translate a string
 
-Page entry points import from the wrapper. This example uses a plain message
-named `optionsTitle` from the default catalog.
+This example uses a message named `itemCount` that declares a placeholder in
+the default catalog.
 
 ```ts
-import { getUILanguage, t } from './i18n';
+import { t } from './i18n';
 
-document.documentElement.lang = getUILanguage();
-document.title = t('optionsTitle');
+const count = 3;
+const label = t('itemCount', String(count));
 ```
 
 `t()` accepts names from the default catalog. For a message that declares
@@ -95,4 +130,5 @@ https://github.com/vitalets/w10n/tree/main/src/i18n.
 5. Use the extension's default catalog to type translations. Enable
    the preview in the app's shared i18n wrapper in development.
    Import the wrapper from each extension page that uses translations.
+   Use HTML markers and call localizeDocument() for static page content.
 ```
