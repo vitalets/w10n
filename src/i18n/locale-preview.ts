@@ -7,7 +7,7 @@ import { loadPreviewMessages } from './chrome-i18n';
 /**
  * Query parameter that selects a locale on a development page.
  */
-const LOCALE_PARAM = 'locale';
+const LOCALE_QUERY_PARAM = 'locale';
 
 /**
  * Selects a locale for this page and registers its keyboard shortcut.
@@ -21,7 +21,7 @@ export async function setupLocalePreview(
   if (!locales.length) return;
 
   const url = new URL(window.location.href);
-  const locale = findPreviewLocale(locales, url.searchParams.get(LOCALE_PARAM) ?? '');
+  const locale = findPreviewLocale(locales, url.searchParams.get(LOCALE_QUERY_PARAM) ?? '');
   const preview = locale
     ? {
         locale: normalizeLocale(locale),
@@ -80,7 +80,7 @@ function cycleLocale(event: KeyboardEvent, locales: string[], currentLocale: str
       : locales.findIndex((locale) => locale.toLowerCase().split('-')[0] === baseLocale);
 
   const url = new URL(window.location.href);
-  url.searchParams.set(LOCALE_PARAM, locales[(index + 1) % locales.length]);
+  url.searchParams.set(LOCALE_QUERY_PARAM, locales[(index + 1) % locales.length]);
   window.location.replace(url.href);
 }
 
