@@ -2,7 +2,7 @@
  * Provides typed Chrome localization and locale previews for development pages.
  */
 
-import type { LocaleMessages, Substitutions } from './chrome-i18n';
+import { getChromeMessage, type LocaleMessages, type Substitutions } from './chrome-i18n';
 import { enableLocalePreview, getPreviewLocale, getPreviewMessage } from './locale-preview';
 
 export type { LocaleMessageImports } from './locale-preview';
@@ -22,7 +22,7 @@ export function createI18n<Messages extends LocaleMessages>() {
    * Looks up a localized message with any required substitutions.
    */
   function t(...[name, substitutions]: MessageArguments<Messages>) {
-    return getPreviewMessage(name, substitutions) ?? chrome.i18n.getMessage(name, substitutions);
+    return getPreviewMessage(name, substitutions) ?? getChromeMessage(name, substitutions);
   }
 
   /**

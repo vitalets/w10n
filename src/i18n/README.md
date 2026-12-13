@@ -51,18 +51,28 @@ With another build tool, pass an object that maps each
 
 ## Translate a string
 
-This example uses a message named `itemCount` that declares a placeholder in
-the default locale's `messages.json`.
+Define `itemCount` in the default locale's `messages.json`.
+
+```json
+{
+  "itemCount": {
+    "message": "Items: $COUNT$",
+    "placeholders": {
+      "count": { "content": "$1" }
+    }
+  }
+}
+```
 
 ```ts
 import { t } from './i18n';
 
 const count = 3;
-const label = t('itemCount', String(count));
+const label = t('itemCount', count); // "Items: 3"
 ```
 
 `t()` accepts names from the default locale's `messages.json`. For a message that declares
-`placeholders`, pass a string or an array of strings for its substitutions.
+`placeholders`, pass a string, a number, or an array of strings and numbers.
 Chrome resolves the active locale and fallback during regular extension use.
 
 ## Localize HTML document

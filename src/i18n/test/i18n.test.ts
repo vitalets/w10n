@@ -26,6 +26,14 @@ test('uses Chrome localization without a preview', () => {
   expect(getUILanguage()).toBe('en');
 });
 
+test('accepts numeric substitutions in Chrome messages', () => {
+  stubChrome('en');
+  const { t } = createI18n<Messages>();
+
+  expect(t('detail', 0)).toBe('0');
+  expect(t('detail', ['1', 2])).toBe('1, 2');
+});
+
 test.each(['es-419', 'es_419'])('previews the selected locale (%s)', (locale) => {
   stubChrome('en');
   stubPage(`${optionsUrl}?locale=${locale}`);
@@ -67,7 +75,21 @@ test('uses the manifest default for missing preview messages', () => {
   });
 
   expect(t('label')).toBe('Bar');
-  expect(t('detail', ['1', '2'])).toBe('Baz (2), 1, $');
+  expect(t('detail', ['1', 2])).toBe('Baz (2), 1, $');
+});
+
+test('accepts a numeric substitution in a preview message', () => {
+  stubChrome('en');
+  stubPage(`${optionsUrl}?locale=es-419`);
+  const { enableLocalePreview, t } = createI18n<Messages>();
+
+  enableLocalePreview({
+    '/_locales/es_419/messages.json': {
+      detail: { message: 'Bar $VALUE$', placeholders: { value: { content: '$1' } } },
+    },
+  });
+
+  expect(t('detail', 0)).toBe('Bar 0');
 });
 
 test('previews a JSON module imported from a relative path', () => {
@@ -202,8 +224,12 @@ function stubChrome(uiLocale: string, defaultLocale = 'en') {
   vi.stubGlobal('chrome', {
     i18n: {
       getUILanguage: () => uiLocale,
-      getMessage: (name: string, substitutions?: string[]) =>
-        name === 'label' ? 'Foo' : substitutions?.join(', '),
+      getMessage: (name: string, substitutions?: string | (string | number)[]) =>
+        name === 'label'
+          ? 'Foo'
+          : typeof substitutions === 'string'
+            ? substitutions
+            : (substitutions?.join(', ') ?? ''),
     },
     runtime: {
       getManifest: () => ({ default_locale: defaultLocale }),
