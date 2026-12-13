@@ -2,14 +2,11 @@
  * Provides typed Chrome localization, declarative DOM localization, and development locale previews.
  */
 
-import {
-  getPreviewMessage,
-  type LocaleMessages,
-  type Preview,
-  type Substitutions,
-} from './chrome-i18n';
+import type { LocaleMessages, Substitutions } from './chrome-i18n';
 import { applyDocumentTranslations, applyElementTranslations } from './dom';
-import { setupLocalePreview } from './locale-preview';
+import { enableLocalePreview, getPreviewLocale, getPreviewMessage } from './locale-preview';
+
+export type { LocaleMessageImports } from './locale-preview';
 
 type MessageName<Messages> = Extract<keyof Messages, string>;
 type MessageArguments<Messages> = {
@@ -22,9 +19,6 @@ type MessageArguments<Messages> = {
  * Creates a translator typed from the extension's default locale messages.
  */
 export function createI18n<Messages extends LocaleMessages>() {
-  let preview: Preview | undefined;
-  let previewSetup = new AbortController();
-
   /**
    * Looks up a localized message with any required substitutions.
    */
@@ -36,7 +30,7 @@ export function createI18n<Messages extends LocaleMessages>() {
    * Returns the locale used by this translator.
    */
   function getUILanguage() {
-    return preview?.locale ?? chrome.i18n.getUILanguage();
+    return getPreviewLocale() ?? chrome.i18n.getUILanguage();
   }
 
   /**
@@ -54,26 +48,10 @@ export function createI18n<Messages extends LocaleMessages>() {
   }
 
   /**
-   * Enables previews from a list of locales or a glob result for locale messages.
-   */
-  async function enableLocalePreview(locales: readonly string[] | Record<string, unknown>) {
-    previewSetup.abort();
-    preview = undefined;
-    if (typeof window === 'undefined') return;
-
-    previewSetup = new AbortController();
-    const { signal } = previewSetup;
-    const selectedPreview = await setupLocalePreview(locales, signal);
-    if (!signal.aborted) preview = selectedPreview;
-  }
-
-  /**
    * Looks up a message in Chrome or the current preview.
    */
   function getMessage(name: string, substitutions?: Substitutions) {
-    if (!preview) return chrome.i18n.getMessage(name, substitutions);
-
-    return getPreviewMessage(preview, name, substitutions);
+    return getPreviewMessage(name, substitutions) ?? chrome.i18n.getMessage(name, substitutions);
   }
 
   return { t, getUILanguage, enableLocalePreview, localizeDocument, localizeElement };

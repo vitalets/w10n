@@ -13,6 +13,7 @@ const extensionUrl = 'chrome-extension://example/';
 const optionsUrl = `${extensionUrl}options.html`;
 
 afterEach(() => {
+  createI18n().enableLocalePreview({});
   vi.unstubAllGlobals();
 });
 
@@ -25,166 +26,147 @@ test('uses Chrome localization without a preview', () => {
   expect(getUILanguage()).toBe('en');
 });
 
-test.each(['es-419', 'es_419'])('previews the selected locale (%s)', async (locale) => {
-  stubChrome('en', 'fr');
+test.each(['es-419', 'es_419'])('previews the selected locale (%s)', (locale) => {
+  stubChrome('en');
   stubPage(`${optionsUrl}?locale=${locale}`);
-  stubLocaleMessages({
-    es_419: { label: { message: 'Bar' } },
-    fr: {
+  const { enableLocalePreview, getUILanguage, t } = createI18n<Messages>();
+
+  enableLocalePreview({ '/_locales/es_419/messages.json': { label: { message: 'Bar' } } });
+
+  expect(getUILanguage()).toBe('es-419');
+  expect(t('label')).toBe('Bar');
+});
+
+test('previews the last configured locale when spellings match', () => {
+  stubChrome('en');
+  stubPage(`${optionsUrl}?locale=es-419`);
+  const { enableLocalePreview, t } = createI18n<Messages>();
+
+  enableLocalePreview({
+    '/_locales/es-419/messages.json': { label: { message: 'Bar' } },
+    '/_locales/es_419/messages.json': { label: { message: 'Baz' } },
+  });
+
+  expect(t('label')).toBe('Baz');
+});
+
+test('uses the manifest default for missing preview messages', () => {
+  stubChrome('en', 'fr');
+  stubPage(`${optionsUrl}?locale=es-419`);
+  const { enableLocalePreview, t } = createI18n<Messages>();
+
+  enableLocalePreview({
+    '/_locales/es_419/messages.json': { label: { message: 'Bar' } },
+    '/_locales/fr/messages.json': {
+      label: { message: 'Qux' },
       detail: {
         message: 'Baz $VALUE$, $1, $$',
         placeholders: { value: { content: '($2)' } },
       },
     },
   });
-  const { enableLocalePreview, getUILanguage, t } = createI18n<Messages>();
 
-  await enableLocalePreview(['en', 'es_419']);
-
-  expect(getUILanguage()).toBe('es-419');
   expect(t('label')).toBe('Bar');
   expect(t('detail', ['1', '2'])).toBe('Baz (2), 1, $');
 });
 
-test('previews the last configured locale when spellings match', async () => {
-  stubChrome('en');
-  stubPage(`${optionsUrl}?locale=es-419`);
-  stubLocaleMessages({
-    en: {},
-    'es-419': { label: { message: 'Bar' } },
-    es_419: { label: { message: 'Baz' } },
-  });
-  const { enableLocalePreview, t } = createI18n<Messages>();
-
-  await enableLocalePreview(['es-419', 'es_419']);
-
-  expect(t('label')).toBe('Baz');
-});
-
-test.each(['/_locales/es_419/messages.json', '../_locales/es_419/messages.json'])(
-  'previews a locale discovered by globbing messages.json (%s)',
-  async (messagesPath) => {
-    stubChrome('en');
-    stubPage(`${optionsUrl}?locale=es-419`);
-    stubLocaleMessages({ en: {}, es_419: { label: { message: 'Bar' } } });
-    const { enableLocalePreview, getUILanguage, t } = createI18n<Messages>();
-    const importedMessages = { [messagesPath]: vi.fn() };
-
-    await enableLocalePreview(importedMessages);
-
-    expect(getUILanguage()).toBe('es-419');
-    expect(t('label')).toBe('Bar');
-    expect(importedMessages[messagesPath]).not.toHaveBeenCalled();
-  },
-);
-
-test('previews imported messages and their imported default fallback', async () => {
-  stubChrome('en');
-  stubPage(`${optionsUrl}?locale=es-419`);
-  const fetchMessages = stubLocaleMessages({});
-  const { enableLocalePreview, getUILanguage, t } = createI18n<Messages>();
-
-  await enableLocalePreview({
-    '/_locales/es_419/messages.json': { label: { message: 'Bar' } },
-    '/_locales/en/messages.json': { detail: { message: 'Baz $1' } },
-  });
-
-  expect(getUILanguage()).toBe('es-419');
-  expect(t('label')).toBe('Bar');
-  expect(t('detail', '2')).toBe('Baz 2');
-  expect(fetchMessages).not.toHaveBeenCalled();
-});
-
-test('previews a JSON module with a default export', async () => {
+test('previews a JSON module imported from a relative path', () => {
   stubChrome('en');
   stubPage(`${optionsUrl}?locale=en`);
-  stubLocaleMessages({});
   const { enableLocalePreview, t } = createI18n<Messages>();
 
-  await enableLocalePreview({
-    '/_locales/en/messages.json': { default: { label: { message: 'Bar' } } },
+  enableLocalePreview({
+    '../_locales/en/messages.json': { default: { label: { message: 'Bar' } } },
   });
 
   expect(t('label')).toBe('Bar');
 });
 
-test('uses the packaged default when it is missing from the imports', async () => {
+test('previews available messages when the default locale is absent', () => {
   stubChrome('en');
   stubPage(`${optionsUrl}?locale=es-419`);
-  stubLocaleMessages({ en: { label: { message: 'Bar' } } });
   const { enableLocalePreview, t } = createI18n<Messages>();
 
-  await enableLocalePreview({ '/_locales/es_419/messages.json': {} });
+  enableLocalePreview({ '/_locales/es_419/messages.json': { label: { message: 'Bar' } } });
 
   expect(t('label')).toBe('Bar');
+  expect(t('detail', '2')).toBe('');
 });
 
-test.each(['', '?locale=unknown'])('uses Chrome for an unselected locale (%s)', async (query) => {
+test.each(['', '?locale=unknown'])('uses Chrome for an unselected locale (%s)', (query) => {
   stubChrome('en');
   stubPage(optionsUrl + query);
-  const fetchMessages = stubLocaleMessages({});
   const { enableLocalePreview, getUILanguage, t } = createI18n<Messages>();
 
-  await enableLocalePreview(['en', 'es_419']);
+  enableLocalePreview({ '/_locales/en/messages.json': {}, '/_locales/es_419/messages.json': {} });
 
-  expect(t('label')).toBe('Foo');
-  expect(getUILanguage()).toBe('en');
-  expect(fetchMessages).not.toHaveBeenCalled();
-});
-
-test('retains Chrome localization when locale messages fail to load', async () => {
-  stubChrome('en');
-  stubPage(`${optionsUrl}?locale=es-419`);
-  stubLocaleMessages({ en: {} });
-  const { enableLocalePreview, getUILanguage, t } = createI18n<Messages>();
-
-  await expect(enableLocalePreview(['en', 'es_419'])).rejects.toThrow(/es_419.*404/);
   expect(t('label')).toBe('Foo');
   expect(getUILanguage()).toBe('en');
 });
 
-test('keeps the most recently enabled locale preview', async () => {
+test('replaces the previous locale preview and shortcut', () => {
   stubChrome('en');
-  stubPage(`${optionsUrl}?locale=es-419`);
-  stubLocaleMessages({ en: {}, es_419: { label: { message: 'Bar' } } });
+  const { openPage } = stubPage(`${optionsUrl}?locale=es-419`);
   const { enableLocalePreview, t } = createI18n<Messages>();
 
-  const firstPreview = enableLocalePreview(['en', 'es_419']);
-  await enableLocalePreview(['en']);
-  await firstPreview;
+  enableLocalePreview({ '/_locales/es_419/messages.json': { label: { message: 'Bar' } } });
+  enableLocalePreview({ '/_locales/en/messages.json': {} });
+  pressKey({ key: 'l' });
 
   expect(t('label')).toBe('Foo');
+  expect(openPage).toHaveBeenCalledExactlyOnceWith(`${optionsUrl}?locale=en`);
 });
 
-test('cycles from Chrome’s locale and preserves the page URL', async () => {
+test('shares the locale preview across translators', () => {
+  stubChrome('en');
+  const { openPage } = stubPage(`${optionsUrl}?locale=es-419`);
+  const firstTranslator = createI18n<Messages>();
+  const secondTranslator = createI18n<Messages>();
+
+  firstTranslator.enableLocalePreview({
+    '/_locales/en/messages.json': {},
+    '/_locales/es_419/messages.json': { label: { message: 'Bar' } },
+  });
+  expect(secondTranslator.t('label')).toBe('Bar');
+
+  secondTranslator.enableLocalePreview({
+    '/_locales/en/messages.json': {},
+    '/_locales/es_419/messages.json': { label: { message: 'Baz' } },
+  });
+  pressKey({ key: 'l' });
+
+  expect(firstTranslator.t('label')).toBe('Baz');
+  expect(openPage).toHaveBeenCalledExactlyOnceWith(`${optionsUrl}?locale=en`);
+});
+
+test('cycles from Chrome’s locale and preserves the page URL', () => {
   stubChrome('en-US');
   const { openPage } = stubPage(`${optionsUrl}?view=all#details`);
   const { enableLocalePreview } = createI18n<Messages>();
 
-  await enableLocalePreview(['en', 'es_419']);
+  enableLocalePreview({ '/_locales/en/messages.json': {}, '/_locales/es_419/messages.json': {} });
   pressKey({ key: 'L' });
 
   expect(openPage).toHaveBeenCalledWith(`${optionsUrl}?view=all&locale=es-419#details`);
 });
 
-test('wraps from the last preview locale to the first', async () => {
+test('wraps from the last preview locale to the first', () => {
   stubChrome('en');
   const { openPage } = stubPage(`${optionsUrl}?locale=es-419`);
-  stubLocaleMessages({ en: {}, es_419: {} });
   const { enableLocalePreview } = createI18n<Messages>();
 
-  await enableLocalePreview(['en', 'es_419']);
+  enableLocalePreview({ '/_locales/en/messages.json': {}, '/_locales/es_419/messages.json': {} });
   pressKey({ key: 'l' });
 
   expect(openPage).toHaveBeenCalledWith(`${optionsUrl}?locale=en`);
 });
 
-test('ignores L during other shortcuts and text editing', async () => {
+test('ignores L during other shortcuts and text editing', () => {
   stubChrome('en');
   const { openPage } = stubPage(optionsUrl);
   const { enableLocalePreview } = createI18n<Messages>();
 
-  await enableLocalePreview(['en', 'es_419']);
+  enableLocalePreview({ '/_locales/en/messages.json': {}, '/_locales/es_419/messages.json': {} });
   pressKey({ key: 'l', ctrlKey: true });
   pressKey({ key: 'l', repeat: true });
   pressKey({ key: 'l' }, new InputElement());
@@ -193,10 +175,10 @@ test('ignores L during other shortcuts and text editing', async () => {
 });
 
 /**
- * Checks the typed message contract without performing any lookups.
+ * Checks the i18n types without running setup or message lookups.
  */
 function checkMessageTypes() {
-  const { t } = createI18n<Messages>();
+  const { t, enableLocalePreview } = createI18n<Messages>();
   t('label');
   t('detail', '1');
   t('detail', ['1', '2']);
@@ -206,11 +188,15 @@ function checkMessageTypes() {
   t('detail');
   // @ts-expect-error Plain messages take only their name.
   t('label', '1');
+  // @ts-expect-error Preview setup requires locale messages.
+  enableLocalePreview(['en']);
+  // @ts-expect-error Preview setup requires already-loaded messages.
+  enableLocalePreview({ '/_locales/en/messages.json': async () => ({}) });
 }
 void checkMessageTypes;
 
 /**
- * Provides the configured browser locale and packaged extension URL.
+ * Provides the browser locale and the manifest's default locale.
  */
 function stubChrome(uiLocale: string, defaultLocale = 'en') {
   vi.stubGlobal('chrome', {
@@ -221,7 +207,6 @@ function stubChrome(uiLocale: string, defaultLocale = 'en') {
     },
     runtime: {
       getManifest: () => ({ default_locale: defaultLocale }),
-      getURL: (path: string) => extensionUrl + path,
     },
   });
 }
@@ -235,20 +220,6 @@ function stubPage(href: string) {
   vi.stubGlobal('document', new EventTarget());
   vi.stubGlobal('HTMLElement', PageElement);
   return { openPage };
-}
-
-/**
- * Serves the configured extension messages for each locale.
- */
-function stubLocaleMessages(messagesByLocale: Record<string, unknown>) {
-  const fetchMessages = vi.fn(async (url: string) => {
-    const locale = new URL(url).pathname.split('/')[2];
-    return Object.hasOwn(messagesByLocale, locale)
-      ? Response.json(messagesByLocale[locale])
-      : new Response(null, { status: 404 });
-  });
-  vi.stubGlobal('fetch', fetchMessages);
-  return fetchMessages;
 }
 
 /**

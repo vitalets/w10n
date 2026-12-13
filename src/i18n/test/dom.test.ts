@@ -5,6 +5,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { createI18n } from '../index';
 
 afterEach(() => {
+  createI18n().enableLocalePreview({});
   vi.unstubAllGlobals();
 });
 
@@ -95,18 +96,25 @@ test('ignores unsupported attribute markers', () => {
   expect(button.getAttribute('data-custom')).toBe('Baz');
 });
 
-test('relocalizes the same document after the locale changes', async () => {
+test('relocalizes the same document after the locale changes', () => {
   stubChrome();
   const button = createElement({ 'data-i18n': 'label', 'data-i18n-aria-label': 'description' });
   vi.stubGlobal('document', createPageDocument(button));
-  stubPreview('es_419', { label: { message: 'Bar' }, description: { message: 'Qux' } });
+  vi.stubGlobal('window', {
+    location: { href: 'chrome-extension://example/options.html?locale=es_419' },
+  });
   const { enableLocalePreview, localizeDocument } = createI18n();
 
   localizeDocument();
 
   expect(button.textContent).toBe('Foo');
 
-  await enableLocalePreview(['en', 'es_419']);
+  enableLocalePreview({
+    '/_locales/es_419/messages.json': {
+      label: { message: 'Bar' },
+      description: { message: 'Qux' },
+    },
+  });
   localizeDocument();
 
   expect(button.textContent).toBe('Bar');
@@ -115,7 +123,7 @@ test('relocalizes the same document after the locale changes', async () => {
 });
 
 /**
- * Provides Chrome messages and the packaged extension URL.
+ * Provides Chrome messages for the page.
  */
 function stubChrome() {
   const messages = new Map([
@@ -130,19 +138,8 @@ function stubChrome() {
     },
     runtime: {
       getManifest: () => ({}),
-      getURL: (path: string) => `chrome-extension://example/${path}`,
     },
   });
-}
-
-/**
- * Selects a preview locale and serves its messages.
- */
-function stubPreview(locale: string, messages: Record<string, { message: string }>) {
-  vi.stubGlobal('window', {
-    location: { href: `chrome-extension://example/options.html?locale=${locale}` },
-  });
-  vi.stubGlobal('fetch', async () => Response.json(messages));
 }
 
 /**

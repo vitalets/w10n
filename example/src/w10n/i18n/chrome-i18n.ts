@@ -1,57 +1,18 @@
 /**
- * Reads and formats Chrome localization messages for a selected locale.
+ * Formats messages using Chrome localization syntax.
  */
 
-type MessageEntry = {
+export type MessageEntry = {
   message: string;
   placeholders?: Record<string, { content: string }>;
 };
-export type Catalog = Record<string, MessageEntry>;
+export type LocaleMessages = Record<string, MessageEntry>;
 export type Substitutions = string | string[];
-export type Preview = {
-  locale: string;
-  catalogs: ReadonlyMap<string, MessageEntry>[];
-};
 
 /**
- * Loads the chosen locale and the manifest's fallback catalog.
+ * Expands named and positional substitutions in a Chrome localization message.
  */
-export async function loadPreview(locale: string, directory: string) {
-  const defaultLocale = chrome.runtime.getManifest().default_locale;
-  const directories =
-    defaultLocale && defaultLocale !== directory ? [directory, defaultLocale] : [directory];
-  const catalogs = await Promise.all(directories.map(loadCatalog));
-  return { locale, catalogs };
-}
-
-/**
- * Looks up a preview message in the selected locale or its fallback.
- */
-export function getPreviewMessage(preview: Preview, name: string, substitutions?: Substitutions) {
-  for (const catalog of preview.catalogs) {
-    const entry = catalog.get(name.toLowerCase());
-    if (entry) return formatMessage(entry, substitutions);
-  }
-
-  return '';
-}
-
-/**
- * Reads a packaged extension catalog for case-insensitive lookup.
- */
-async function loadCatalog(directory: string) {
-  const response = await fetch(chrome.runtime.getURL(`_locales/${directory}/messages.json`));
-  if (!response.ok) {
-    throw new Error(`Could not load locale "${directory}" (HTTP ${response.status}).`);
-  }
-  const catalog: Catalog = await response.json();
-  return new Map(Object.entries(catalog).map(([name, entry]) => [name.toLowerCase(), entry]));
-}
-
-/**
- * Expands named and positional substitutions in a preview message.
- */
-function formatMessage(entry: MessageEntry, substitutions?: Substitutions) {
+export function formatMessage(entry: MessageEntry, substitutions?: Substitutions) {
   const values = typeof substitutions === 'string' ? [substitutions] : substitutions;
   const placeholders = Object.entries(entry.placeholders ?? {});
 

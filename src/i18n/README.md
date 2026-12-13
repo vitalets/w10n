@@ -1,7 +1,7 @@
 # I18n
 
-Localize extension pages with HTML markers and type-check message lookups against your
-extension's default locale messages.
+Localize extension pages with HTML markers and typed message lookups. Preview
+locales in development using already-loaded messages.
 
 ## Install or update with agent
 
@@ -11,29 +11,24 @@ Give your agent the prompt:
 Incorporate the `i18n` module into the current project using the source at:
 https://github.com/vitalets/w10n/tree/main/src/i18n.
 
-1. Check whether the project already contains the module.
-   Look under `src/w10n/` first.
-2. Read the upstream module's README for usage examples and guidance.
-   Follow relative imports and re-exports from the upstream `index.ts`
-   to identify the required TypeScript files. Skip `test/`.
-3. If the module is missing, copy those files into `src/w10n/i18n/`
-   relative to the project root, preserving paths within the module.
-4. If the module is already present, compare the upstream and local
-   files and check how the project uses the module. Merge compatible
-   changes while preserving local customizations. Ask before making
-   a breaking change or resolving a conflict.
-5. Use the extension's default locale messages to type translations. Enable
-   the preview in the app's shared i18n wrapper in development.
-   Import the wrapper from each extension page that uses translations.
-   Use HTML markers and call localizeDocument() for static page content.
+1. Check whether the project already contains the module. Look under `src/w10n/` first.
+2. Read the upstream module’s `README.md` for usage examples and guidance.
+   Starting from the upstream `index.ts`, recursively follow relative imports
+   and re-exports to identify the required TypeScript files. Skip `test/`.
+3. If the module is missing, copy those files into `src/w10n/<module>/`
+   relative to the project root, preserving their paths within the module.
+4. If the module is already present, compare the upstream and local files
+   and check how the project uses the module.
+   Merge compatible upstream changes while preserving local customizations.
+   If you find a conflict or breaking change, explain the impact
+   and ask me how to proceed before making changes.
 ```
 
 ## Set up the i18n wrapper
 
-Create `src/i18n.ts` with your default locale messages and enable locale preview
-in development. Top-level `await` lets importing pages wait for the preview
-locale before rendering. If the messages fail to load, the page still renders
-using Chrome's locale.
+Create `src/i18n.ts` and use your default locale messages to type translation
+keys. In Vite, pass an eager glob to enable locale preview synchronously in
+development. [Vite glob imports](https://vite.dev/guide/features.html#glob-import)
 
 ```ts
 import type defaultMessages from '../_locales/en/messages.json';
@@ -42,31 +37,17 @@ import { createI18n } from './w10n/i18n';
 const { t, getUILanguage, enableLocalePreview, localizeDocument, localizeElement } =
   createI18n<typeof defaultMessages>();
 
-const isDevelopment = false; // Replace with your project's development flag.
-
-if (isDevelopment) {
-  try {
-    // Pass the list of locale directory names from _locales/.
-    await enableLocalePreview(['en', 'zh_CN']);
-  } catch (error) {
-    console.error('Could not preview the locale', error);
-  }
+if (import.meta.env.DEV) {
+  enableLocalePreview(
+    import.meta.glob('/_locales/*/messages.json', { eager: true, import: 'default' }),
+  );
 }
 
 export { t, getUILanguage, localizeDocument, localizeElement };
 ```
 
-If your bundler supports glob imports, you can discover locales at build time
-and import their messages statically. In Vite, replace the array-based call
-above with this call. `enableLocalePreview()` accepts the glob result directly
-and uses the imported messages for the preview.
-[Vite glob imports](https://vite.dev/guide/features.html#glob-import)
-
-```ts
-await enableLocalePreview(
-  import.meta.glob('/_locales/*/messages.json', { eager: true, import: 'default' }),
-);
-```
+With another build tool, pass an object that maps each
+`_locales/<locale>/messages.json` path to its imported messages.
 
 ## Translate a string
 
@@ -101,7 +82,6 @@ attribute, add its name to `TRANSLATABLE_ATTRIBUTES` in your copy of `dom.ts`.
 ```
 
 Call `localizeDocument()` in the page entry point once the markup is available.
-Importing the shared wrapper waits for its preview setup to finish.
 
 ```ts
 import { localizeDocument } from './i18n';
@@ -120,14 +100,16 @@ substitutions, and call `t()` for dynamic text and messages with substitutions.
 
 ## Locale preview
 
-When you pass an array, its order determines how the preview cycles through
-locales. Keep underscores as they appear in `_locales/`, such as `zh_CN`.
+Translators on the same page share a locale preview. Each call to
+`enableLocalePreview()` replaces the previous setup.
 
 Press **L** on the page to advance to the next locale. The page reloads, preserving
 its other query parameters and fragment. You can also open a specific preview
 directly with either `?locale=zh-CN` or `?locale=zh_CN`. Remove `locale` to return
 to Chrome's locale. The shortcut ignores repeats, Alt/Ctrl/Meta shortcuts, and
 editable fields.
+Locales cycle in the order of the paths in the object passed to
+`enableLocalePreview()`.
 
 ## Localize one element
 
@@ -150,9 +132,8 @@ Package each locale's messages as `_locales/<locale>/messages.json`, declare
 The module uses the Chrome extension APIs and has no build-tool dependency.
 [Chrome localization message formats](https://developer.chrome.com/docs/extensions/how-to/ui/localization-message-formats)
 
-The preview loads messages for the requested locale and uses the manifest's
-default locale for missing messages. It uses imported messages when available
-and fetches the packaged `messages.json` when needed. An absent or unknown `locale`
-uses Chrome. If the messages fail to load, setup rejects and the translator uses
-Chrome. Call preview setup on extension pages. The translator itself also works
-in a service worker.
+Include the manifest's default locale in the imported messages so the preview
+can use it for missing translations. A message missing from both the preview
+locale and its fallback returns an empty string from `t()`. An absent or unknown
+`locale` uses Chrome. Call preview setup on extension pages. The translator
+itself also works in a service worker.
